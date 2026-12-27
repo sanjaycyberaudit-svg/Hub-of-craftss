@@ -5,6 +5,8 @@
  */
 export const BRAND_LOGO = {
   src: "/images/hub-of-craftss-logo.png",
+  /** Small WebP for on-page use. Emails, PDFs and SEO keep the PNG. */
+  webSrc: "/images/hub-of-craftss-logo.webp",
   width: 483,
   height: 295,
 } as const;

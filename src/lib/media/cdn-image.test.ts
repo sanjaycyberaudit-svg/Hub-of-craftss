@@ -3,7 +3,6 @@
  */
 import {
   CDN_PRESETS,
-  CDN_SAFE_WIDTH,
   cdnImageUrl,
   cdnPresetForWidth,
   extractMediaObjectKey,
@@ -58,35 +57,28 @@ describe("cdn-image", () => {
     );
   });
 
-  it("snaps absolute r2 URLs to the safe Free-tier width", () => {
+  it("snaps absolute r2 URLs up to a stored width", () => {
     process.env.NEXT_PUBLIC_IMAGE_DELIVERY_MODE = "cloudflare";
     const url = cdnImageUrl(
       "https://pub-d036df4365494925a278f4ecf244316d.r2.dev/uploads/upload-abc.png",
       { width: 1200, quality: 78, format: "webp" },
     );
-    expect(url).toContain(
-      `/cdn/w=${CDN_SAFE_WIDTH},q=78,f=webp/uploads/upload-abc.png`,
-    );
+    expect(url).toContain("/cdn/w=1600,q=78,f=webp/uploads/upload-abc.png");
   });
 
-  it("maps any optimizeWidth to the safe card preset", () => {
-    expect(cdnPresetForWidth(1200)).toEqual({
-      width: CDN_SAFE_WIDTH,
-      quality: 75,
-      format: "webp",
-    });
-    expect(cdnPresetForWidth(400)).toEqual({
-      width: CDN_SAFE_WIDTH,
-      quality: 75,
-      format: "webp",
-    });
+  it("maps optimizeWidth to the nearest stored width", () => {
+    expect(cdnPresetForWidth(112).width).toBe(400);
+    expect(cdnPresetForWidth(400).width).toBe(400);
+    expect(cdnPresetForWidth(800).width).toBe(800);
+    expect(cdnPresetForWidth(1200).width).toBe(1600);
+    expect(cdnPresetForWidth(5000).width).toBe(1600);
   });
 
-  it("builds heroMobile LCP URLs at the safe Free-tier width", () => {
+  it("builds heroMobile LCP URLs at 800px", () => {
     process.env.NEXT_PUBLIC_IMAGE_DELIVERY_MODE = "cloudflare";
     const url = cdnImageUrl("uploads/upload-hero.png", CDN_PRESETS.heroMobile);
     expect(url).toBe(
-      `https://media.hubsofcraftss.com/cdn/w=${CDN_SAFE_WIDTH},q=75,f=webp/uploads/upload-hero.png`,
+      "https://media.hubsofcraftss.com/cdn/w=800,q=75,f=webp/uploads/upload-hero.png",
     );
   });
 });

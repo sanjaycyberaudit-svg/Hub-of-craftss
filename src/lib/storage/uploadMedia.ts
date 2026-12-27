@@ -1,6 +1,10 @@
 import { nanoid } from "nanoid";
 import { env } from "@/env.mjs";
-import { putObject, type MediaWriteAuth } from "@/lib/s3";
+import {
+  putObject,
+  scheduleImageVariants,
+  type MediaWriteAuth,
+} from "@/lib/s3";
 
 export async function ensureMediaBucket() {
   // Legacy no-op: Supabase Storage is no longer required for new uploads.
@@ -26,6 +30,8 @@ export async function uploadMediaToR2(
     },
     { auth: options?.auth ?? "admin-session" },
   );
+
+  await scheduleImageVariants(key);
 
   return key;
 }

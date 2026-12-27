@@ -154,7 +154,6 @@ export function HomeCategoriesCarousel({
                     imageSrc={keytoUrl(imageKey)}
                     imageAlt={node.featuredImage?.alt || node.label}
                     sizes="(max-width: 640px) 48vw, (max-width: 1024px) 31vw, 260px"
-                    priority={index < 4}
                     viewTransitionName={collectionImageTransitionName(node.id)}
                   />
                 </ViewTransitionLink>

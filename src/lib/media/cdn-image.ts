@@ -1,4 +1,5 @@
 import { env } from "@/env.mjs";
+import { snapVariantWidth } from "@/lib/media/image-variants";
 
 export type ImageDeliveryMode = "cloudflare" | "legacy";
 
@@ -9,36 +10,34 @@ export type CdnImageOptions = {
   format?: "webp" | "avif" | "jpeg";
 };
 
-/**
- * Images Free allows ~5k unique transforms/month. Snap every storefront
- * request to one proven working size so cards/PDP/hero reuse the same cache
- * entry instead of burning quota on 128/800/1200 variants.
- */
-export const CDN_SAFE_WIDTH = 400;
-export const CDN_SAFE_QUALITY = 75;
-export const CDN_SAFE_FORMAT = "webp" as const;
+export const CDN_DEFAULT_QUALITY = 75;
+export const CDN_DEFAULT_FORMAT = "webp" as const;
 
-const SAFE_PRESET = {
-  width: CDN_SAFE_WIDTH,
-  quality: CDN_SAFE_QUALITY,
-  format: CDN_SAFE_FORMAT,
-} as const;
+/**
+ * Widths match the WebP copies stored at upload (see image-variants.ts).
+ * The media Worker picks the stored quality, so keep q=75 for one URL per size.
+ */
+const preset = (width: number) =>
+  ({
+    width: snapVariantWidth(width),
+    quality: CDN_DEFAULT_QUALITY,
+    format: CDN_DEFAULT_FORMAT,
+  }) as const;
 
 export const CDN_PRESETS = {
-  thumb: { ...SAFE_PRESET },
-  card: { ...SAFE_PRESET },
-  pdp: { ...SAFE_PRESET },
-  /** Mobile LCP hero — same safe width while Images Free is constrained. */
-  heroMobile: { ...SAFE_PRESET },
-  hero: { ...SAFE_PRESET },
+  thumb: preset(400),
+  card: preset(400),
+  pdp: preset(800),
+  heroMobile: preset(800),
+  hero: preset(1600),
 } as const;
 
 /**
  * Pick CDN quality/format for an optimizeWidth so preload URLs match
- * StorefrontImage. Widths are snapped to CDN_SAFE_WIDTH on Free Images.
+ * StorefrontImage. Widths snap up to the nearest stored copy.
  */
-export function cdnPresetForWidth(_width: number): CdnImageOptions {
-  return { ...CDN_PRESETS.card };
+export function cdnPresetForWidth(width: number): CdnImageOptions {
+  return preset(width);
 }
 
 const DEFAULT_MEDIA_ORIGIN = "https://media.hubsofcraftss.com";
@@ -133,12 +132,12 @@ export function cdnImageUrl(
     return input.startsWith("http") || input.startsWith("/") ? input : FALLBACK;
   }
 
-  // Always snap to the safe Free-tier size (ignore caller width).
+  const width = snapVariantWidth(options.width);
   const quality = Math.min(
     100,
-    Math.max(20, Math.round(options.quality ?? CDN_SAFE_QUALITY)),
+    Math.max(20, Math.round(options.quality ?? CDN_DEFAULT_QUALITY)),
   );
-  const format = options.format ?? CDN_SAFE_FORMAT;
-  const opts = `w=${CDN_SAFE_WIDTH},q=${quality},f=${format}`;
+  const format = options.format ?? CDN_DEFAULT_FORMAT;
+  const opts = `w=${width},q=${quality},f=${format}`;
   return `${mediaOrigin()}/cdn/${opts}/${key}`;
 }

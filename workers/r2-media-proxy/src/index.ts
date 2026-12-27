@@ -8,9 +8,20 @@
  *
  * Public CDN (no auth):
  * - GET /cdn/{options}/{key}  e.g. /cdn/w=400,q=75,f=webp/uploads/foo.png
- *   Resizes via Cloudflare Images binding over R2 originals.
+ *   Serves the pre-generated WebP copy, or the original when there is none.
+ *
+ * Server only:
+ * - POST /variants?key=uploads/foo.png
+ *   Creates the WebP copies once via the Cloudflare Images binding.
  */
 
+import {
+  canHaveVariants,
+  IMAGE_VARIANT_QUALITY,
+  IMAGE_VARIANT_WIDTHS,
+  snapVariantWidth,
+  variantObjectKey,
+} from "../../../src/lib/media/image-variants";
 import { corsHeaders } from "./cors";
 
 type R2ObjectBody = {
@@ -29,6 +40,7 @@ type R2BucketBinding = {
     },
   ) => Promise<unknown>;
   get: (key: string) => Promise<R2ObjectBody | null>;
+  head: (key: string) => Promise<unknown | null>;
   delete: (keys: string | string[]) => Promise<void>;
 };
 
@@ -241,14 +253,8 @@ async function handleCdnGet(
   const parsed = parseCdnOptions(optionsRaw);
   if (!parsed) return badRequest(request, "Invalid CDN options.");
 
-  // Images Free: only ~5k unique transforms/month. Snap every /cdn request to
-  // the proven working size so PDP/thumb URLs reuse the same cached variant.
-  const opts: CdnOptions = {
-    ...parsed,
-    width: 400,
-    quality: 75,
-    format: "image/webp",
-  };
+  // Only stored sizes are served; a page view never runs an image transform.
+  const width = snapVariantWidth(parsed.width);
 
   const key = sanitizeKey(keyRaw);
   if (!key || !isPublicCdnKey(key)) {
@@ -262,13 +268,29 @@ async function handleCdnGet(
   const cacheHit = await cache.match(request);
   if (cacheHit && cacheHit.ok) return cacheHit;
 
+  if (canHaveVariants(key)) {
+    const variant = await env.MEDIA_BUCKET.get(variantObjectKey(key, width));
+    if (variant?.body) {
+      const headers = new Headers(corsHeaders(request));
+      headers.set("Content-Type", "image/webp");
+      // Upload keys are random and never reused, so copies never change.
+      headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      headers.set("X-HOC-CDN-Variant", `w=${width}`);
+      const response = new Response(variant.body, { status: 200, headers });
+      await cache.put(request, response.clone());
+      return response;
+    }
+  }
+
   const canonicalUrl = new URL(request.url);
   const keyPath = key.split("/").map(encodeURIComponent).join("/");
   canonicalUrl.pathname = `/cdn/w=400,q=75,f=webp/${keyPath}`;
   const canonicalRequest = new Request(canonicalUrl.toString(), {
     method: "GET",
   });
-  const canonicalHit = await cache.match(canonicalRequest);
+  // Larger sizes skip this: a 400px copy would look blurry there.
+  const canonicalHit =
+    width === 400 ? await cache.match(canonicalRequest) : undefined;
   if (canonicalHit && canonicalHit.ok) {
     const headers = new Headers(canonicalHit.headers);
     headers.set("X-HOC-CDN-Canonical", "w=400");
@@ -303,13 +325,8 @@ async function handleCdnGet(
     return jsonResponse(request, { error: "Not found" }, 404);
   }
 
-  // Images Free unique-transform quota is exhausted on this account. Calling
-  // the Images binding hard-fails the isolate (platform 500) — try/catch does
-  // not help. Serve R2 originals until Images Paid is enabled.
-  // Keep `opts` referenced so the snap stays in the bundle for when we re-enable.
-  void opts;
-  void env.IMAGES;
-
+  // No stored copy yet: serve the original. Never call env.IMAGES here — a
+  // failing binding has crashed public image requests before.
   const headers = new Headers();
   headers.set("Content-Type", contentType);
   headers.set(
@@ -322,6 +339,67 @@ async function handleCdnGet(
   const response = new Response(originalBytes, { status: 200, headers });
   await cache.put(request, response.clone());
   return response;
+}
+
+/** Create any missing WebP copies. Safe to repeat; never touches the original. */
+async function handleCreateVariants(
+  request: Request,
+  env: Env,
+  key: string | null,
+): Promise<Response> {
+  if (!key || !canHaveVariants(key)) {
+    return badRequest(request, "Key cannot have image copies.");
+  }
+
+  const missing: Array<(typeof IMAGE_VARIANT_WIDTHS)[number]> = [];
+  for (const width of IMAGE_VARIANT_WIDTHS) {
+    if (!(await env.MEDIA_BUCKET.head(variantObjectKey(key, width)))) {
+      missing.push(width);
+    }
+  }
+  if (missing.length === 0) {
+    return jsonResponse(request, { ok: true, created: [] });
+  }
+
+  const original = await env.MEDIA_BUCKET.get(key);
+  if (!original) return jsonResponse(request, { error: "Not found" }, 404);
+  const bytes = await original.arrayBuffer();
+
+  const created: number[] = [];
+  try {
+    for (const width of missing) {
+      const stream = new Response(bytes).body;
+      if (!stream) throw new Error("Original is empty");
+      const output = await env.IMAGES.input(stream)
+        .transform({ width, fit: "scale-down" })
+        .output({
+          format: "image/webp",
+          quality: IMAGE_VARIANT_QUALITY[width],
+        });
+      const result = output.response();
+      const webp = await result.arrayBuffer();
+      if (!result.ok || webp.byteLength === 0) {
+        throw new Error(`Images returned ${result.status}`);
+      }
+      await env.MEDIA_BUCKET.put(variantObjectKey(key, width), webp, {
+        httpMetadata: {
+          contentType: "image/webp",
+          cacheControl: "public, max-age=31536000, immutable",
+        },
+      });
+      created.push(width);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    console.error("[variants] create failed:", key, message);
+    return jsonResponse(
+      request,
+      { error: "Could not create image copies.", created },
+      502,
+    );
+  }
+
+  return jsonResponse(request, { ok: true, created });
 }
 
 export default {
@@ -368,6 +446,15 @@ export default {
         });
       }
       return response;
+    }
+
+    if (request.method === "POST" && url.pathname === "/variants") {
+      const key = sanitizeKey(url.searchParams.get("key"));
+      // Passing no key here means upload tokens can never authorize this call.
+      if ((await authorizeRequest(request, env, null)) !== "server") {
+        return unauthorized(request);
+      }
+      return handleCreateVariants(request, env, key);
     }
 
     if (url.pathname !== "/object") {

@@ -32,7 +32,7 @@ export function BrandWordmark({
       aria-label={`${siteConfig.shopBoardName} — ${siteConfig.tagline}`}
     >
       <Image
-        src={BRAND_LOGO.src}
+        src={BRAND_LOGO.webSrc}
         alt={siteConfig.shopBoardName}
         width={BRAND_LOGO.width}
         height={BRAND_LOGO.height}
@@ -40,7 +40,7 @@ export function BrandWordmark({
         style={{ height, width, maxWidth: "none" }}
         sizes={`${width}px`}
         priority={size === "nav"}
-        {...getStorefrontImageProps(BRAND_LOGO.src)}
+        {...getStorefrontImageProps(BRAND_LOGO.webSrc)}
       />
     </span>
   );

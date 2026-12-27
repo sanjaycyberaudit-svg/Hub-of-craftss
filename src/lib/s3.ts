@@ -1,5 +1,6 @@
 import { requireAdminActionUser } from "@/lib/auth/require-admin";
 import { env } from "@/env.mjs";
+import { canHaveVariants, variantObjectKeys } from "@/lib/media/image-variants";
 import { AwsClient } from "aws4fetch";
 
 /**
@@ -270,7 +271,10 @@ export async function deleteObjects(params: {
   auth?: MediaWriteAuth;
 }) {
   await assertMediaWriteAuth(params.auth ?? "admin-session");
-  const keys = [...new Set(params.keys.map((k) => k.trim()).filter(Boolean))];
+  const requested = params.keys.map((k) => k.trim()).filter(Boolean);
+  const keys = [
+    ...new Set(requested.flatMap((key) => [key, ...variantObjectKeys(key)])),
+  ];
   if (keys.length === 0) return;
 
   const cfEnv = await getCloudflareEnv();
@@ -315,6 +319,39 @@ export async function deleteObjects(params: {
       }
     }),
   );
+}
+
+/**
+ * Ask the media Worker to create WebP copies in the background.
+ * Never throws and never delays the upload: without copies the storefront
+ * keeps showing the original.
+ */
+export async function scheduleImageVariants(key: string): Promise<void> {
+  if (!canHaveVariants(key) || !mediaProxyConfig()) return;
+
+  const task = proxyFetch(`/variants?key=${encodeURIComponent(key)}`, {
+    method: "POST",
+    signal: AbortSignal.timeout(25_000),
+  })
+    .then(async (res) => {
+      await res.body?.cancel();
+      if (!res.ok) console.error("[image-variants]", key, res.status);
+    })
+    .catch((error: unknown) => {
+      console.error(
+        "[image-variants]",
+        key,
+        error instanceof Error ? error.message : "request failed",
+      );
+    });
+
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const { ctx } = await getCloudflareContext({ async: true });
+    ctx.waitUntil(task);
+  } catch {
+    // Not on Cloudflare: the request simply finishes on its own.
+  }
 }
 
 export const uploadImage = async (params: PutObjectParams) => {
