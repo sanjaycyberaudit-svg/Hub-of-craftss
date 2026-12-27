@@ -17,7 +17,9 @@ import re
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -56,8 +58,20 @@ def call(base: str, secret: str, method: str, key: str, body=None) -> bytes:
         headers["Cache-Control"] = CACHE
     url = f"{base}/object?key={urllib.parse.quote(key, safe='')}"
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if error.code < 500 and error.code != 429:
+                raise
+            if attempt == 3:
+                raise
+        except (TimeoutError, OSError):
+            if attempt == 3:
+                raise
+        time.sleep(1 + attempt * 2)
+    raise RuntimeError("unreachable")
 
 
 def encode(original: bytes) -> dict[int, bytes]:
@@ -84,7 +98,7 @@ def main() -> None:
     parser.add_argument("keys_file", type=Path)
     parser.add_argument("--apply", action="store_true", help="upload the copies")
     parser.add_argument("--limit", type=int, default=0)
-    parser.add_argument("--delay", type=float, default=0.3, help="seconds per photo")
+    parser.add_argument("--workers", type=int, default=6, help="photos at once")
     args = parser.parse_args()
 
     base = read_env("R2_MEDIA_PROXY_URL").rstrip("/")
@@ -104,24 +118,33 @@ def main() -> None:
 
     before = failed = 0
     after = dict.fromkeys(SIZES, 0)
-    for index, key in enumerate(keys, 1):
-        try:
-            original = call(base, secret, "GET", key)
-            copies = encode(original)
+
+    def convert(key: str) -> tuple[int, dict[int, int]]:
+        original = call(base, secret, "GET", key)
+        copies = encode(original)
+        if args.apply:
+            for width, data in copies.items():
+                call(base, secret, "PUT", f"{VARIANT_PREFIX}w{width}/{key}.webp", data)
+        return len(original), {width: len(data) for width, data in copies.items()}
+
+    with ThreadPoolExecutor(args.workers) as pool:
+        jobs = {pool.submit(convert, key): key for key in keys}
+        for index, job in enumerate(as_completed(jobs), 1):
+            key = jobs[job]
+            try:
+                size, copies = job.result()
+            except Exception as error:  # keep going; the original still works
+                failed += 1
+                print(f"[{index}/{len(keys)}] FAILED {key}: {error}", flush=True)
+                continue
             if args.apply:
-                for width, data in copies.items():
-                    call(base, secret, "PUT", f"{VARIANT_PREFIX}w{width}/{key}.webp", data)
                 with done_file.open("a") as handle:
                     handle.write(f"{key}\n")
-            before += len(original)
-            for width, data in copies.items():
-                after[width] += len(data)
-            sizes = " ".join(f"{w}:{len(d) // 1024}KB" for w, d in copies.items())
-            print(f"[{index}/{len(keys)}] {key} {len(original) // 1024}KB -> {sizes}")
-        except Exception as error:  # keep going; the original still works
-            failed += 1
-            print(f"[{index}/{len(keys)}] FAILED {key}: {error}")
-        time.sleep(args.delay)
+            before += size
+            for width, length in copies.items():
+                after[width] += length
+            sizes = " ".join(f"{w}:{n // 1024}KB" for w, n in copies.items())
+            print(f"[{index}/{len(keys)}] {key} {size // 1024}KB -> {sizes}", flush=True)
 
     totals = " ".join(f"{w}:{size // 1024}KB" for w, size in after.items())
     mode = "uploaded" if args.apply else "PREVIEW ONLY, nothing uploaded"
