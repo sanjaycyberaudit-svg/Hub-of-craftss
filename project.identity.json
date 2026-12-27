@@ -12,7 +12,12 @@
     "wwwOrigin": "https://www.hubsofcraftss.com",
     "localOrigins": [
       "http://localhost:3000",
-      "http://127.0.0.1:3000"
+      "http://127.0.0.1:3000",
+      "https://hubsofcraftss.com",
+      "https://www.hubsofcraftss.com",
+      "https://cf.hubsofcraftss.com",
+      "https://hub-of-craftss.shaarunew01.workers.dev",
+      "https://hubs-of-craftss-project.vercel.app"
     ]
   },
   "supabase": {
@@ -28,22 +33,37 @@
     "accountId": "542992b23690c0c07bb23e5fecffa6ec",
     "workerName": "hub-of-craftss",
     "mediaWorkerName": "hub-of-craftss-media",
+    "shopEdgeWorkerName": "hub-shop-edge",
+    "shopEdgeWranglerConfig": "workers/hub-shop-edge/wrangler.jsonc",
     "productionWranglerConfig": "wrangler.workers.new-account.jsonc",
     "mediaWranglerConfig": "workers/r2-media-proxy/wrangler.jsonc",
     "catalogWorkerName": "hub-catalog",
     "catalogWranglerConfig": "workers/hub-catalog/wrangler.jsonc",
+    "hyperdrive": {
+      "binding": "HYPERDRIVE",
+      "configName": "hub-supabase",
+      "id": "7a90b2cca78442349834c13d40494a77",
+      "status": "active"
+    },
+    "kv": {
+      "storefrontCacheBinding": "STOREFRONT_CACHE",
+      "storefrontCacheNamespace": "hub-storefront-cache",
+      "storefrontCacheId": "93bcbe292cd940cb82b7a7d7473c0b3a"
+    },
     "r2": {
       "mediaBucket": "hubofcraftss-cdn",
       "nextCacheBucket": "hubofcraftss-next-cache",
       "s3Endpoint": "https://542992b23690c0c07bb23e5fecffa6ec.r2.cloudflarestorage.com",
       "publicCdnHint": "https://pub-d036df4365494925a278f4ecf244316d.r2.dev",
-      "mediaProxyUrl": "https://hub-of-craftss-media.shaarunew01.workers.dev"
+      "mediaProxyUrl": "https://media.hubsofcraftss.com",
+      "mediaCdnOrigin": "https://media.hubsofcraftss.com"
     }
   },
   "vercel": {
     "teamSlug": "shaarunew01-4571s-projects",
     "projectSlug": "hubs-of-craftss-project",
-    "productionHost": "hubsofcraftss.com"
+    "productionHost": "hubsofcraftss.com",
+    "backupOrigin": "https://hubs-of-craftss-project.vercel.app"
   },
   "github": {
     "owner": "sanjaycyberaudit-svg",
@@ -53,27 +73,72 @@
   "authRedirectOrigins": [
     "https://hubsofcraftss.com",
     "https://www.hubsofcraftss.com",
+    "https://cf.hubsofcraftss.com",
+    "https://hub-of-craftss.shaarunew01.workers.dev",
+    "https://hubs-of-craftss-project.vercel.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000"
   ],
   "forbidden": {
     "description": "Never use these for Hub of craftss deploys, R2, env, or wrangler login.",
     "cloudflareAccountEmails": [
-      "sripalanitextilesonline@gmail.com"
+      "sripalanitextilesonline@gmail.com",
+      "thrycoproduct@gmail.com",
+      "avsareesav@gmail.com"
     ],
-    "supabaseProjectRefs": [],
+    "cloudflareAccountIds": [
+      "77dfa9b757691b2321fe0630f01c8c6a",
+      "2294e12a37c66f58321581561fa758ee"
+    ],
+    "supabaseProjectRefs": [
+      "azqgyxdzwlhdmjvkngbs"
+    ],
     "siteHosts": [
       "sairaghavendratex.com",
       "www.sairaghavendratex.com",
       "ssr-tex-shop.vercel.app",
       "hubofcraftss.com",
-      "www.hubofcraftss.com"
+      "www.hubofcraftss.com",
+      "thryco.com",
+      "www.thryco.com",
+      "cf.thryco.com"
+    ]
+  },
+  "lockedResources": {
+    "description": "Account-wide settings and named resources that other projects must never change. Agents: refuse edits unless this HOC workspace and an explicit user request.",
+    "r2MustStayEnabled": true,
+    "workers": [
+      "hub-of-craftss",
+      "hub-of-craftss-media",
+      "hub-shop-edge",
+      "hub-catalog"
+    ],
+    "r2Buckets": [
+      "hubofcraftss-cdn",
+      "hubofcraftss-next-cache"
+    ],
+    "domains": [
+      "hubsofcraftss.com",
+      "www.hubsofcraftss.com",
+      "cf.hubsofcraftss.com",
+      "media.hubsofcraftss.com"
     ]
   },
   "notes": [
     "Secrets stay in .env.local / Vercel / Cloudflare — never commit them.",
     "This file is the only public source of truth for project identity.",
     "Run npm run validate:identity before auth, R2, wrangler, or deploy work.",
-    "If Cloudflare/Supabase/Vercel/site IDs change, update THIS file first, then configs."
-  ]
+    "If Cloudflare/Supabase/Vercel/site IDs change, update THIS file first, then configs.",
+    "Use CLOUDFLARE_API_TOKEN for shaarunew01@gmail.com / account 542992b23690c0c07bb23e5fecffa6ec (OAuth alone may be the wrong account).",
+    "Shop DNS target: hubsofcraftss.com / www via hub-shop-edge → OpenNext Worker hub-of-craftss (service binding) when ORIGIN_MODE=cloudflare; Vercel backup hubs-of-craftss-project.vercel.app when ORIGIN_MODE=vercel. Parallel probe host: cf.hubsofcraftss.com. Workers should use Hyperdrive binding HYPERDRIVE (hub-supabase) for Postgres. Media: hub-of-craftss-media. KV STOREFRONT_CACHE = hub-storefront-cache. Supabase/Resend/payments stay external.",
+    "Task 0 baseline (2026-11-13): apex + Vercel backup both return 402 DEPLOYMENT_DISABLED — restore Vercel billing for backup path; Cloudflare Worker path is primary recovery.",
+    "Parallel path live: OpenNext Worker hub-of-craftss on cf.hubsofcraftss.com; hub-shop-edge routes hubsofcraftss.com/* + www (ORIGIN_MODE=cloudflare). KV STOREFRONT_CACHE=93bcbe292cd940cb82b7a7d7473c0b3a.",
+    "2026-11-13 DB outage root cause: Worker secret DATABASE_URL pointed at wrong Supabase tenant postgres.xytdexahcdyhykvuwpys (ENOTFOUND). Fixed by putting HOC DATABASE_URL (postgres.hbazwsedkjgkatkdljtq @ aws-0-ap-south-1:6543). Hyperdrive hub-supabase left unbound in wrangler (deploy token lacks Hyperdrive Edit; old HD origin likely same wrong tenant). Re-bind after dashboard updates HD to session :5432 for hbazwsedkjgkatkdljtq.",
+    "Rollback (one step): set workers/hub-shop-edge wrangler vars ORIGIN_MODE=vercel and npm run deploy:shop-edge — only after Vercel DEPLOYMENT_DISABLED is fixed. Do not flip while Vercel returns 402.",
+    "2026-11-22: Images down because account R2 entitlement was disabled (API 10042). Media Worker still deployed; /cdn crashes until R2 subscription is re-added in Dashboard. Do not delete buckets. Cross-project agents are forbidden from disabling R2 on this account (see lockedResources + user rule hub-of-craftss-cloudflare-lock)."
+  ],
+  "contacts": {
+    "gmail": "shaarunew01@gmail.com",
+    "loginEmail": "shaarunew01@gmail.com"
+  }
 }

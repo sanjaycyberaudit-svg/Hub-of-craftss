@@ -41,6 +41,8 @@ type CourierFormState = {
   freeShippingMin: number;
   gstEnabled: boolean;
   gstPercentage: number;
+  /** Storefront product cards/PDP: show prices with GST baked in. */
+  gstInclusiveStorefrontPrices: boolean;
   calculationMode: CourierCalculationMode;
   weightSlabs: CourierWeightSlab[];
   weightExtraPerKg: number;
@@ -63,6 +65,7 @@ const DEFAULT_VALUES: CourierFormState = {
   freeShippingMin: 999,
   gstEnabled: true,
   gstPercentage: 5,
+  gstInclusiveStorefrontPrices: false,
   calculationMode: "quantity",
   weightSlabs: DEFAULT_COURIER_WEIGHT_SLABS,
   weightExtraPerKg: DEFAULT_COURIER_WEIGHT_EXTRA_PER_KG,
@@ -133,6 +136,10 @@ export function CourierChargesForm() {
           gstPercentage: toPercentage(
             value.gstPercentage,
             DEFAULT_VALUES.gstPercentage,
+          ),
+          gstInclusiveStorefrontPrices: Boolean(
+            value.gstInclusiveStorefrontPrices ??
+              DEFAULT_VALUES.gstInclusiveStorefrontPrices,
           ),
           ...parseCourierWeightSettings(value),
         });
@@ -244,6 +251,7 @@ export function CourierChargesForm() {
             freeShippingMin: form.freeShippingMin,
             gstEnabled: form.gstEnabled,
             gstPercentage: toPercentage(form.gstPercentage, 5),
+            gstInclusiveStorefrontPrices: form.gstInclusiveStorefrontPrices,
             calculationMode: form.calculationMode,
             weightSlabs,
             weightExtraPerKg: form.weightExtraPerKg,
@@ -449,9 +457,9 @@ export function CourierChargesForm() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="qty-2-4">Qty 2-4 add-on</Label>
+            <Label htmlFor="qty-2-plus">Qty 2+ add-on</Label>
             <Input
-              id="qty-2-4"
+              id="qty-2-plus"
               type="number"
               min={0}
               value={form.qty2To4AddOn}
@@ -460,23 +468,12 @@ export function CourierChargesForm() {
               }
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="qty-5-plus">Qty 5+ flat courier</Label>
-            <Input
-              id="qty-5-plus"
-              type="number"
-              min={0}
-              value={form.qty5PlusFlat}
-              onChange={(event) =>
-                setAmount("qty5PlusFlat", event.target.value)
-              }
-            />
-          </div>
         </div>
 
         {form.calculationMode === "quantity" ? (
           <p className="text-xs text-muted-foreground">
-            Qty 2-4 uses base + add-on. Qty 5+ uses flat courier value.
+            Qty 1 uses the state base. Qty 2+ uses base + add-on (no separate 5+
+            flat).
           </p>
         ) : null}
 
@@ -513,26 +510,32 @@ export function CourierChargesForm() {
           </div>
         </div>
 
-        <div className="rounded-md border border-border p-3">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.gstEnabled}
-              onChange={(event) =>
-                setForm((prev) => ({
-                  ...prev,
-                  gstEnabled: event.target.checked,
-                }))
-              }
-            />
-            Enable GST
-          </label>
-          <p className="text-xs text-muted-foreground">
-            Applied once on discounted merchandise plus courier. Storefront
-            product prices show GST-inclusive amounts; admin orders and packing
-            keep exclusive price plus a separate GST line.
-          </p>
-          <div className="mt-3 space-y-2">
+        <div className="space-y-3 rounded-md border border-border p-3">
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.gstEnabled}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    gstEnabled: event.target.checked,
+                    ...(!event.target.checked
+                      ? { gstInclusiveStorefrontPrices: false }
+                      : null),
+                  }))
+                }
+              />
+              Enable GST
+            </label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Applied once on discounted merchandise plus courier. Cart,
+              checkout, and packing slips always show exclusive amounts plus a
+              separate GST line.
+            </p>
+          </div>
+
+          <div className="space-y-2">
             <Label htmlFor="gst-percentage">GST percentage</Label>
             <Input
               id="gst-percentage"
@@ -540,6 +543,7 @@ export function CourierChargesForm() {
               min={0}
               max={50}
               step={0.1}
+              disabled={!form.gstEnabled}
               value={form.gstPercentage}
               onChange={(event) =>
                 setForm((prev) => ({
@@ -551,6 +555,32 @@ export function CourierChargesForm() {
                 }))
               }
             />
+          </div>
+
+          <div
+            className={
+              form.gstEnabled ? undefined : "pointer-events-none opacity-50"
+            }
+          >
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.gstInclusiveStorefrontPrices}
+                disabled={!form.gstEnabled}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    gstInclusiveStorefrontPrices: event.target.checked,
+                  }))
+                }
+              />
+              Include GST in storefront prices
+            </label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Off (recommended): shop shows original / excl. GST prices. On:
+              product cards and PDP show GST-inclusive amounts. Does not change
+              checkout math or packing slips.
+            </p>
           </div>
         </div>
 

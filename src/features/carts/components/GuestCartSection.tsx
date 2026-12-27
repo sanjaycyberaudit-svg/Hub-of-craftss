@@ -5,7 +5,6 @@ import type { CartSizeConfigPayload } from "@/lib/storefront/cart-server";
 import {
   buildCheckoutMoneyTotals,
   calculateCourierCharge,
-  toGstInclusiveAmount,
   totalWeightForShipping,
 } from "@/lib/courier/calculate";
 import { fetchWithTimeout } from "@/lib/network/fetchWithTimeout";
@@ -36,7 +35,10 @@ import useCartStore, {
 import { useBulkOrderGuardConfig } from "@/providers/BulkOrderGuardProvider";
 import { useCourierChargesConfig } from "@/providers/CourierChargesProvider";
 import { useOfferCodesConfig } from "@/providers/OfferCodesProvider";
-import { getWelcomeOfferCode } from "@/features/offers/lib/welcomeOffer";
+import {
+  getWelcomeOfferCode,
+  loadClaimedOfferCode,
+} from "@/features/offers/lib/welcomeOffer";
 import { useStockControlConfig } from "@/providers/StockControlProvider";
 import {
   buildCartPincodeDefaults,
@@ -50,6 +52,7 @@ import {
   useCartLivePricing,
 } from "../hooks/useCartLivePricing";
 import {
+  toCartOptionSelectGroups,
   toSizeConfigFromCartPayload,
   withLiveLinePricing,
 } from "../lib/live-pricing";
@@ -80,6 +83,7 @@ function GuestCartSection({
   const [deliveryState, setDeliveryState] = useState("");
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const autoAppliedRef = useRef(false);
   const cartItems = useCartStore((s) => s.cart);
   const addProductToCart = useCartStore((s) => s.addProductToCart);
   const removeProduct = useCartStore((s) => s.removeProduct);
@@ -147,7 +151,17 @@ function GuestCartSection({
     if (welcome) map.set(welcome.code, welcome.percentage);
     return map;
   }, [offerCodesConfig]);
-  const welcomeCode = getWelcomeOfferCode(offerCodesConfig)?.code ?? null;
+
+  useEffect(() => {
+    if (autoAppliedRef.current) return;
+    if (appliedPromoCode || activeOfferCodes.size === 0) return;
+    const claimed = loadClaimedOfferCode();
+    if (!claimed || !activeOfferCodes.has(claimed)) return;
+    autoAppliedRef.current = true;
+    setAppliedPromoCode(claimed);
+    setPromoInput(claimed);
+  }, [activeOfferCodes, appliedPromoCode]);
+
   const promoPercentage = appliedPromoCode
     ? activeOfferCodes.get(appliedPromoCode) ?? 0
     : 0;
@@ -183,14 +197,6 @@ function GuestCartSection({
   });
   const gstAmount = money.gstAmount;
   const totalAmount = money.total;
-  const displaySubtotal = toGstInclusiveAmount(subtotal, courierConfig);
-  const displayDiscountAmount = toGstInclusiveAmount(
-    discountAmount,
-    courierConfig,
-  );
-  const displayCourierBreakdown = courierBreakdown
-    ? { ...courierBreakdown, charge: money.displayCourier }
-    : null;
 
   useEffect(() => {
     const draft = loadCheckoutAddressDraft();
@@ -258,14 +264,6 @@ function GuestCartSection({
       toast({
         title: "Invalid code",
         description: "Offer code not found or disabled.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (normalized === welcomeCode) {
-      toast({
-        title: "Account needed",
-        description: `${normalized} is a welcome offer. Sign in or create an account to use it.`,
         variant: "destructive",
       });
       return;
@@ -413,10 +411,10 @@ function GuestCartSection({
     appliedPromoCode,
     promoPercentage,
     onRemovePromo,
-    subtotal: displaySubtotal,
-    discountAmount: displayDiscountAmount,
-    discountedSubtotal: money.displayMerchandise,
-    courierBreakdown: displayCourierBreakdown,
+    subtotal,
+    discountAmount,
+    discountedSubtotal,
+    courierBreakdown,
     gstEnabled: courierConfig.gstEnabled,
     gstPercentage: courierConfig.gstPercentage,
     gstAmount,
@@ -457,28 +455,7 @@ function GuestCartSection({
                 const sizeConfig = toSizeConfigFromCartPayload(
                   sizeConfigsByProductId[node.id],
                 );
-                const optionGroups = sizeConfig.groups
-                  .filter((group) =>
-                    group.options.some((option) => Number(option.qty ?? 0) > 0),
-                  )
-                  .map((group) => ({
-                    id: group.id,
-                    name: group.name,
-                    options: group.options
-                      .filter((option) => Number(option.qty ?? 0) > 0)
-                      .map((option) => {
-                        const normalized = String(
-                          option.value ?? option.size ?? "",
-                        )
-                          .trim()
-                          .toUpperCase();
-                        return {
-                          value: normalized,
-                          label: normalized || `${option.qty}`,
-                        };
-                      })
-                      .filter((option) => option.value.length > 0),
-                  }));
+                const optionGroups = toCartOptionSelectGroups(sizeConfig);
                 const sizeRequired = optionGroups.length > 0;
                 const item = cartItems[node.id];
                 const selections =

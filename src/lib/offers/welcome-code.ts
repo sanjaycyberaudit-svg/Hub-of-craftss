@@ -44,7 +44,7 @@ export function normalizeOfferCode(value: string | null | undefined): string {
 export type WelcomeOfferEligibility = {
   code: string | null;
   percentage: number;
-  /** Signed-in shoppers lose eligibility once they have a completed order. */
+  /** Popup offer is active; reusable for guests and returning shoppers. */
   eligible: boolean;
   signedIn: boolean;
 };

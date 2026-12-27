@@ -32,6 +32,12 @@ type OfferFormItem = {
   enabled: boolean;
 };
 
+type WelcomeOfferPopupTheme = "classic" | "christmas";
+
+type WelcomeOfferFormItem = OfferFormItem & {
+  popupTheme: WelcomeOfferPopupTheme;
+};
+
 type WelcomeGiftForm = {
   enabled: boolean;
   messages: string[];
@@ -39,7 +45,7 @@ type WelcomeGiftForm = {
 
 type FormState = {
   commonEnabled: boolean;
-  welcomeOffer: OfferFormItem;
+  welcomeOffer: WelcomeOfferFormItem;
   welcomeGift: WelcomeGiftForm;
   codes: OfferFormItem[];
 };
@@ -50,6 +56,7 @@ const DEFAULT_FORM: FormState = {
     code: "",
     percentage: 10,
     enabled: false,
+    popupTheme: "classic",
   },
   welcomeGift: {
     enabled: false,
@@ -57,6 +64,10 @@ const DEFAULT_FORM: FormState = {
   },
   codes: [{ code: "", percentage: 10, enabled: true }],
 };
+
+function parsePopupTheme(raw: unknown): WelcomeOfferPopupTheme {
+  return raw === "christmas" ? "christmas" : "classic";
+}
 
 function normalizeCode(raw: string) {
   return raw.toUpperCase().replace(/\s+/g, "");
@@ -118,7 +129,7 @@ export function OfferCodesForm() {
           : parsed.findIndex((item) => item.enabled);
         const legacyWelcome =
           legacyWelcomeIndex >= 0 ? parsed[legacyWelcomeIndex] : null;
-        const welcomeOffer: OfferFormItem = hasDedicatedWelcome
+        const welcomeOffer: WelcomeOfferFormItem = hasDedicatedWelcome
           ? {
               code: normalizeCode(String(rawWelcome.code ?? "")),
               percentage: Math.min(
@@ -126,8 +137,14 @@ export function OfferCodesForm() {
                 Math.max(1, Math.round(Number(rawWelcome.percentage) || 10)),
               ),
               enabled: Boolean(rawWelcome.enabled),
+              popupTheme: parsePopupTheme(rawWelcome.popupTheme),
             }
-          : legacyWelcome ?? { ...DEFAULT_FORM.welcomeOffer };
+          : legacyWelcome
+            ? {
+                ...legacyWelcome,
+                popupTheme: "classic" as const,
+              }
+            : { ...DEFAULT_FORM.welcomeOffer };
 
         const hasWelcomeGift = Object.prototype.hasOwnProperty.call(
           value,
@@ -266,6 +283,7 @@ export function OfferCodesForm() {
                 Math.max(1, Math.round(form.welcomeOffer.percentage)),
               ),
               enabled: form.welcomeOffer.enabled,
+              popupTheme: form.welcomeOffer.popupTheme,
             },
             welcomeGift: {
               enabled: form.welcomeGift.enabled,
@@ -311,9 +329,9 @@ export function OfferCodesForm() {
           <div>
             <h3 className="font-semibold">Welcome popup offer</h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              Percentage / code popup when visitors open the store. Requires an
-              account and applies only on the customer&apos;s first completed
-              order. Independent of the free gift popup below.
+              Percentage / code popup when visitors open the store. Guests can
+              claim without signing up; the code works on any order. Independent
+              of the free gift popup below.
             </p>
           </div>
 
@@ -389,6 +407,32 @@ export function OfferCodesForm() {
                 placeholder="10"
               />
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="welcome-offer-theme">Popup theme</Label>
+            <select
+              id="welcome-offer-theme"
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              value={form.welcomeOffer.popupTheme}
+              disabled={!form.welcomeOffer.enabled}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  welcomeOffer: {
+                    ...prev.welcomeOffer,
+                    popupTheme: parsePopupTheme(event.target.value),
+                  },
+                }))
+              }
+            >
+              <option value="classic">Classic</option>
+              <option value="christmas">Christmas Special</option>
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Classic is the cream/rose popup. Christmas Special uses the
+              festive storefront skin.
+            </p>
           </div>
         </section>
 

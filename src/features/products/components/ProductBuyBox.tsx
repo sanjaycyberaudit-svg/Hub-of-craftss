@@ -9,7 +9,7 @@ import {
 } from "@/lib/products/pricing";
 import {
   areAllOptionGroupsSelected,
-  getActiveOptionGroups,
+  getVisibleOptionGroups,
   type OptionSelections,
   type ProductSizeConfig,
 } from "@/lib/products/sizeConfig-shared";
@@ -31,11 +31,11 @@ export function ProductBuyBox({
   packLabel,
 }: ProductBuyBoxProps) {
   const [selections, setSelections] = useState<OptionSelections>({});
-  const activeGroups = useMemo(
-    () => getActiveOptionGroups(sizeConfig),
+  const visibleGroups = useMemo(
+    () => getVisibleOptionGroups(sizeConfig),
     [sizeConfig],
   );
-  const hasSizeOptions = activeGroups.length > 0;
+  const hasSizeOptions = visibleGroups.length > 0;
   const allSelected = areAllOptionGroupsSelected(sizeConfig, selections);
 
   const displayPricing = useMemo(() => {

@@ -33,7 +33,8 @@ type MediaEdge = {
   };
 };
 
-const GALLERY_PAGE_SIZE = 48;
+/** First paint ~24 thumbs (Shopify/WP-style); scroll loads more. */
+const GALLERY_PAGE_SIZE = 24;
 const GALLERY_CACHE_TTL_MS = 5 * 60 * 1000;
 
 type GalleryCache = {
@@ -45,6 +46,7 @@ type GalleryCache = {
 
 /** Survives dialog remounts so the picker opens instantly on reopen. */
 let productGalleryCache: GalleryCache | null = null;
+let productGalleryPrefetch: Promise<void> | null = null;
 
 function readGalleryCache(): GalleryCache | null {
   if (!productGalleryCache) return null;
@@ -60,6 +62,57 @@ function writeGalleryCache(cache: Omit<GalleryCache, "fetchedAt">) {
 
 function clearGalleryCache() {
   productGalleryCache = null;
+  productGalleryPrefetch = null;
+}
+
+function galleryLibraryUrl(page: number) {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(GALLERY_PAGE_SIZE),
+    section: "product",
+    lite: "1",
+  });
+  return `/api/admin/medias/library?${params.toString()}`;
+}
+
+/**
+ * Warm the product image picker before the dialog opens (hover / form mount).
+ * Industry standard: prefetch on intent so click feels instant.
+ */
+export function prefetchProductGallery(): void {
+  if (typeof window === "undefined") return;
+  if (readGalleryCache()) return;
+  if (productGalleryPrefetch) return;
+
+  productGalleryPrefetch = (async () => {
+    try {
+      const res = await fetchWithRetry(galleryLibraryUrl(1), {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const payload = (await res.json()) as {
+        medias: { id: string; key: string; alt: string }[];
+        pageInfo: { page: number; hasNextPage: boolean };
+      };
+      const edges: MediaEdge[] = (payload.medias ?? []).map((media) => ({
+        node: {
+          id: media.id,
+          key: media.key,
+          alt: media.alt,
+        },
+      }));
+      writeGalleryCache({
+        edges,
+        page: payload.pageInfo?.page ?? 1,
+        hasNextPage: Boolean(payload.pageInfo?.hasNextPage),
+      });
+    } catch {
+      // Prefetch is best-effort; dialog load will retry.
+    } finally {
+      productGalleryPrefetch = null;
+    }
+  })();
 }
 
 function UploadMediaContainer({
@@ -135,19 +188,11 @@ function UploadMediaContainer({
       }
 
       try {
-        const params = new URLSearchParams({
-          page: String(targetPage),
-          limit: String(GALLERY_PAGE_SIZE),
-          section: "product",
+        const res = await fetchWithRetry(galleryLibraryUrl(targetPage), {
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller.signal,
         });
-        const res = await fetchWithRetry(
-          `/api/admin/medias/library?${params.toString()}`,
-          {
-            cache: "no-store",
-            credentials: "same-origin",
-            signal: controller.signal,
-          },
-        );
         if (generation !== loadGenerationRef.current) return;
         if (!res.ok) {
           throw new Error("Could not load media library.");

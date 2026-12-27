@@ -6,6 +6,7 @@ import { User } from "@supabase/auth-helpers-nextjs";
 import { useMutation, useQuery } from "@urql/next";
 import { FetchCartQuery } from "../components/UserCartSection";
 import { createCartMutation, updateCartsMutation } from "../query";
+import { isProductOutOfStock } from "@/lib/products/stock";
 import { isBulkOrderQuantity } from "../constants/bulkOrder";
 import useCartStore, { type OptionSelections } from "../useCartStore";
 
@@ -96,6 +97,19 @@ function useCartActions(
     ) {
       return { blockedBulk: true, added: false };
     }
+    const hasVariantSelection = Boolean(
+      selections && Object.keys(selections).length > 0,
+    );
+    if (!hasVariantSelection && isProductOutOfStock(availableStock)) {
+      if (!opts.silent) {
+        toast({
+          title: "Out of stock",
+          description: "This product is currently out of stock.",
+          variant: "destructive",
+        });
+      }
+      return { blockedBulk: false, added: false };
+    }
     if (
       stockControl.enabled &&
       typeof availableStock === "number" &&
@@ -171,6 +185,19 @@ function useCartActions(
       isBulkOrderQuantity(currentQuantity + quantity, bulkOrder.threshold)
     ) {
       return { blockedBulk: true, added: false };
+    }
+    const hasVariantSelection = Boolean(
+      selections && Object.keys(selections).length > 0,
+    );
+    if (!hasVariantSelection && isProductOutOfStock(availableStock)) {
+      if (!opts.silent) {
+        toast({
+          title: "Out of stock",
+          description: "This product is currently out of stock.",
+          variant: "destructive",
+        });
+      }
+      return { blockedBulk: false, added: false };
     }
     if (
       stockControl.enabled &&

@@ -1,5 +1,5 @@
 /** Bound GraphQL fetches so Workers Free CPU is not burned after UI timeouts. */
-export const GRAPHQL_TIMEOUT_MS = 4_000;
+export const GRAPHQL_TIMEOUT_MS = 6_000;
 
 type FetchFn = typeof fetch;
 

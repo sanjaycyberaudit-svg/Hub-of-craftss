@@ -505,21 +505,31 @@ async function uploadViaDirectStorage(
       };
 
       let putOk = false;
-      // Prefer media-proxy PUT (same path as Velo) so image bytes skip Vercel.
+      // Prefer media-proxy PUT (same path as Velo) so image bytes skip the app Worker.
       if (init.uploadMode === "proxy" && init.uploadUrl && init.uploadToken) {
-        // eslint-disable-next-line no-await-in-loop
-        const putRes = await fetchWithTimeout(init.uploadUrl, {
-          method: "PUT",
-          body: safeFile,
-          headers: {
-            Authorization: `Bearer ${init.uploadToken}`,
-            "Content-Type": safeFile.type || "application/octet-stream",
-          },
-          timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS,
-        });
-        putOk = putRes.ok;
-        if (!putOk) {
-          lastError = `Media proxy upload failed (${putRes.status}).`;
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          const putRes = await fetchWithTimeout(init.uploadUrl, {
+            method: "PUT",
+            body: safeFile,
+            headers: {
+              Authorization: `Bearer ${init.uploadToken}`,
+              "Content-Type": safeFile.type || "application/octet-stream",
+            },
+            timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS,
+          });
+          putOk = putRes.ok;
+          if (!putOk) {
+            lastError = `Media proxy upload failed (${putRes.status}).`;
+          }
+        } catch (error) {
+          // CSP / network can block the cross-origin proxy; fall through to
+          // same-origin staging below (THRY keeps media.* in connect-src).
+          lastError =
+            error instanceof Error
+              ? error.message
+              : "Media proxy upload blocked.";
+          putOk = false;
         }
       } else if (init.signedUrl && init.uploadMode !== "worker") {
         // eslint-disable-next-line no-await-in-loop
@@ -535,8 +545,10 @@ async function uploadViaDirectStorage(
         if (!putOk) {
           lastError = `Storage upload failed (${putRes.status}).`;
         }
-      } else {
-        // Fallback: stage through Vercel when proxy/presigned unavailable.
+      }
+
+      // Same-origin stage when proxy/presigned unavailable OR proxy PUT failed.
+      if (!putOk) {
         const stageData = new FormData();
         stageData.append("storagePath", init.storagePath);
         stageData.append("file", safeFile);
@@ -830,12 +842,13 @@ export async function uploadMediaFilesQueue(
   const reportUploadProgress = (currentFileName?: string) => {
     const done = completed;
     const active = inFlight;
+    const okCount = uploadedNames.length;
     const message =
       active > 0
-        ? `Uploading ${done + active}/${uploadTotal} (${done} done${
+        ? `Uploading ${done + active}/${uploadTotal} (${okCount} saved${
             currentFileName ? ` · ${currentFileName}` : ""
           })`
-        : `Uploaded ${done}/${uploadTotal}`;
+        : `Checked ${done}/${uploadTotal} (${okCount} saved)`;
     callbacks?.onProgress?.(
       buildProgress(
         "uploading",

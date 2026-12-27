@@ -142,7 +142,10 @@ async function TrackOrderPage({ params, searchParams }: TrackOrderProps) {
     .where(eq(orderLines.orderId, orderId));
 
   const stepIndex = currentStepIndex(order.orderStatus);
-  const headline = resolveCustomerOrderHeadline(order.paymentStatus);
+  const headline = resolveCustomerOrderHeadline(
+    order.paymentStatus,
+    order.orderStatus,
+  );
   const dispatchInfo = await getOrderDispatchInfo(orderId);
   const shippingLines = buildShippingAddress({
     line1: order.addressLine1,

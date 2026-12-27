@@ -40,6 +40,16 @@ const nextConfig = {
     formats: ["image/avif", "image/webp"],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 320, 384, 400],
     remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "media.hubsofcraftss.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "hub-of-craftss-media.shaarunew01.workers.dev",
+        pathname: "/**",
+      },
       // Demo images (HiyoRi default S3)
       {
         protocol: "https",
@@ -117,6 +127,16 @@ const nextConfig = {
     ],
   },
   experimental: {
+    // Allow Server Actions from the public shop hosts, parallel CF probe, and
+    // the Vercel production alias (backup / legacy callbacks).
+    serverActions: {
+      allowedOrigins: [
+        "hubsofcraftss.com",
+        "www.hubsofcraftss.com",
+        "cf.hubsofcraftss.com",
+        "hubs-of-craftss-project.vercel.app",
+      ],
+    },
     // (Next 15+) moved to top-level `serverExternalPackages`.
     // Always refetch dynamic routes (e.g. admin dashboard) when navigating
     // back to them, instead of replaying the stale client Router Cache.
@@ -125,6 +145,7 @@ const nextConfig = {
       static: 180,
     },
   },
+
   // Keep browser-only PDF out of the Next server graph (Workers Free 3 MiB).
   serverExternalPackages: ["jspdf"],
   webpack: (config, { isServer }) => {

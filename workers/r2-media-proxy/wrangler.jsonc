@@ -4,6 +4,10 @@
   "account_id": "542992b23690c0c07bb23e5fecffa6ec",
   "main": "src/index.ts",
   "compatibility_date": "2025-05-05",
+  "workers_dev": true,
+  "images": {
+    "binding": "IMAGES"
+  },
   "r2_buckets": [
     {
       "binding": "MEDIA_BUCKET",
@@ -12,5 +16,11 @@
   ],
   "observability": {
     "enabled": true
-  }
+  },
+  "routes": [
+    {
+      "pattern": "media.hubsofcraftss.com",
+      "custom_domain": true
+    }
+  ]
 }

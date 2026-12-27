@@ -12,7 +12,9 @@ import { getSessionUser } from "@/lib/auth/admin";
 import {
   DEFAULT_PRODUCT_OPTION_NAME,
   getProductSizeConfigsByProductIds,
+  toPublicSizeConfigPayload,
   type ProductSizeConfig,
+  type PublicSizeConfigPayload,
 } from "@/lib/products/sizeConfig";
 import { withFallback } from "@/lib/resilience";
 import { getClient } from "@/lib/urql";
@@ -22,50 +24,12 @@ import {
   readGuestCartItemsFromCookies,
 } from "./guest-cart-cookie";
 
-export type CartSizeConfigPayload = {
-  enabled: boolean;
-  name: string;
-  options: {
-    value: string;
-    size: string;
-    qty: number;
-    price: number | null;
-  }[];
-  groups: {
-    id: string;
-    name: string;
-    options: {
-      value: string;
-      size: string;
-      qty: number;
-      price: number | null;
-    }[];
-  }[];
-};
+export type CartSizeConfigPayload = PublicSizeConfigPayload;
 
-function toApiSizePayload(config: ProductSizeConfig): CartSizeConfigPayload {
-  const groups = (config.groups ?? [])
-    .map((group) => ({
-      id: group.id,
-      name: group.name || DEFAULT_PRODUCT_OPTION_NAME,
-      options: group.options
-        .filter((option) => Number(option.qty ?? 0) > 0)
-        .map((option) => ({
-          value: option.value,
-          size: option.value,
-          qty: option.qty,
-          price: option.price,
-        })),
-    }))
-    .filter((group) => group.options.length > 0);
-
-  const first = groups[0];
-  return {
-    enabled: config.enabled && groups.length > 0,
-    name: first?.name || config.name || DEFAULT_PRODUCT_OPTION_NAME,
-    options: first?.options ?? [],
-    groups,
-  };
+function toApiSizePayload(
+  config: Parameters<typeof toPublicSizeConfigPayload>[0],
+): CartSizeConfigPayload {
+  return toPublicSizeConfigPayload(config);
 }
 
 export async function prefetchCartSizeConfigs(

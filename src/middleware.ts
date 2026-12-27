@@ -70,7 +70,13 @@ function redirectStrayOAuthToCallback(
 
 /** Send workers.dev / pages.dev and other non-canonical hosts to the shop domain. */
 function redirectToCanonicalHost(request: NextRequest): NextResponse | null {
-  const hostHeader = request.headers.get("host") ?? "";
+  // Prefer X-Forwarded-Host from hub-shop-edge so OpenNext behind the edge
+  // proxy is treated as apex (avoids cf.hubsofcraftss.com → apex redirect loops).
+  const forwarded = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const hostHeader = forwarded || request.headers.get("host") || "";
   const redirectUrl = buildCanonicalRedirectUrl(
     request.url,
     hostHeader,

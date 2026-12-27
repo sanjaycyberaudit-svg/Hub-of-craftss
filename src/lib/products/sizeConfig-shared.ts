@@ -128,13 +128,37 @@ export function getProductOptionDisplayName(
   return normalizeOptionName(config?.name);
 }
 
+export function isOptionInStock(
+  option: { qty?: number | null } | null | undefined,
+): boolean {
+  return Number(option?.qty ?? 0) > 0;
+}
+
+/** Choices that should appear on the shop, including stock 0. */
+export function getVisibleGroupOptions(
+  group: ProductOptionGroup | null | undefined,
+): ProductOptionChoice[] {
+  if (!group) return [];
+  return group.options ?? [];
+}
+
+/** Enabled groups that have at least one saved choice, including stock 0. */
+export function getVisibleOptionGroups(
+  config: ProductSizeConfig | null | undefined,
+): ProductOptionGroup[] {
+  if (!config?.enabled) return [];
+  return (config.groups ?? []).filter(
+    (group) => getVisibleGroupOptions(group).length > 0,
+  );
+}
+
 /** Groups that are enabled and have at least one stocked choice. */
 export function getActiveOptionGroups(
   config: ProductSizeConfig | null | undefined,
 ): ProductOptionGroup[] {
   if (!config?.enabled) return [];
   return (config.groups ?? []).filter((group) =>
-    group.options.some((option) => Number(option.qty ?? 0) > 0),
+    group.options.some((option) => isOptionInStock(option)),
   );
 }
 
@@ -142,7 +166,71 @@ export function getSelectableGroupOptions(
   group: ProductOptionGroup | null | undefined,
 ): ProductOptionChoice[] {
   if (!group) return [];
-  return group.options.filter((option) => Number(option.qty ?? 0) > 0);
+  return group.options.filter((option) => isOptionInStock(option));
+}
+
+export function formatStorefrontOptionLabel(option: {
+  value?: string | null;
+  size?: string | null;
+  qty?: number | null;
+}): string {
+  const value = String(option.value ?? option.size ?? "")
+    .trim()
+    .toUpperCase();
+  const qty = Number(option.qty ?? 0);
+  const base = !value
+    ? `${qty}`
+    : /^[A-Z]+$/.test(value)
+      ? `${value} : ${qty}`
+      : value;
+  return isOptionInStock(option) ? base : `${base} · Out of stock`;
+}
+
+export type PublicSizeConfigPayload = {
+  enabled: boolean;
+  name: string;
+  options: {
+    value: string;
+    size: string;
+    qty: number;
+    price: number | null;
+  }[];
+  groups: {
+    id: string;
+    name: string;
+    options: {
+      value: string;
+      size: string;
+      qty: number;
+      price: number | null;
+    }[];
+  }[];
+};
+
+/** Public shop payload: keep stock-0 choices so the storefront can mark them out of stock. */
+export function toPublicSizeConfigPayload(
+  config: ProductSizeConfig,
+): PublicSizeConfigPayload {
+  const groups = (config.groups ?? [])
+    .map((group) => ({
+      id: group.id,
+      name: group.name || DEFAULT_PRODUCT_OPTION_NAME,
+      options: getVisibleGroupOptions(group).map((option) => ({
+        value: option.value,
+        size: option.value,
+        qty: option.qty,
+        price: option.price,
+      })),
+    }))
+    .filter((group) => group.options.length > 0);
+
+  const first = groups[0];
+  return {
+    enabled: Boolean(config.enabled) && groups.length > 0,
+    name: first?.name || config.name || DEFAULT_PRODUCT_OPTION_NAME,
+    options: first?.options ?? [],
+    groups,
+  };
 }
 
 /** @deprecated Prefer getSelectableGroupOptions / getActiveOptionGroups. */
@@ -209,7 +297,7 @@ export function resolveOptionSelections(args: {
   selections?: OptionSelections | null;
   selectedSize?: string | null;
 }): OptionSelections {
-  const groups = getActiveOptionGroups(args.sizeConfig);
+  const groups = getVisibleOptionGroups(args.sizeConfig);
   if (groups.length === 0) return {};
 
   const fromMap: OptionSelections = {};

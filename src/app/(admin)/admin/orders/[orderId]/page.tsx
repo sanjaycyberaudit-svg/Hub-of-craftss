@@ -8,6 +8,10 @@ import {
   resolveOrderLineProductSlug,
 } from "@/lib/orders/order-line-display";
 import { buildShippingAddressCopyText } from "@/lib/orders/shipping-address-text";
+import {
+  formatPurchasedPackLineName,
+  readPurchasedOptionFromMeta,
+} from "@/lib/orders/purchased-option";
 import { getOrderDispatchInfo } from "@/lib/dispatch/get-order-dispatch-info";
 import { buildDispatchNotificationText } from "@/lib/dispatch/dispatch-message";
 import { formatOrderDateTimeIst } from "@/lib/datetime/india";
@@ -174,6 +178,10 @@ async function OrderDetailPage({ params }: AdminOrderDetailPageProps) {
       quantity: row.quantity,
       unitPrice,
       lineTotal: unitPrice * row.quantity,
+      purchasedOption: readPurchasedOptionFromMeta(
+        order.paymentMeta,
+        row.productId,
+      ),
     };
   });
 
@@ -233,7 +241,10 @@ async function OrderDetailPage({ params }: AdminOrderDetailPageProps) {
     customerMobile: orderView.customerMobile,
     amount: orderView.amount,
     items: itemViews.map((item) => ({
-      productName: item.productName,
+      productName: formatPurchasedPackLineName(
+        item.productName,
+        item.purchasedOption,
+      ),
       productCode: item.productCode,
       quantity: item.quantity,
     })),

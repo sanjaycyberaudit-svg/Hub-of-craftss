@@ -45,10 +45,13 @@ export async function GET(request: NextRequest) {
   );
   const section: MediaSection =
     searchParams.get("section") === "banner" ? "banner" : "product";
+  // Product image picker only needs id/key/alt — skip usage joins (industry default).
+  const lite =
+    searchParams.get("lite") === "1" || searchParams.get("mode") === "picker";
 
   try {
     // Page payload is cached inside fetchMediaLibraryPage with its own DB scope.
-    const payload = await fetchMediaLibraryPage({ page, limit, section });
+    const payload = await fetchMediaLibraryPage({ page, limit, section, lite });
     return NextResponse.json(payload, {
       headers: {
         "Cache-Control": "private, no-store",

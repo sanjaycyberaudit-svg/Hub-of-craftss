@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { siteConfig } from "@/config/site";
 import { BRAND_LOGO, brandLogoMaxHeight } from "@/lib/brand/logo";
-import { cn } from "@/lib/utils";
+import { cn, getStorefrontImageProps } from "@/lib/utils";
 import type { ShopBoardBrandSize } from "@/lib/brand/shop-board";
 
 export type BrandWordmarkSize = ShopBoardBrandSize;
@@ -40,6 +40,7 @@ export function BrandWordmark({
         style={{ height, width, maxWidth: "none" }}
         sizes={`${width}px`}
         priority={size === "nav"}
+        {...getStorefrontImageProps(BRAND_LOGO.src)}
       />
     </span>
   );

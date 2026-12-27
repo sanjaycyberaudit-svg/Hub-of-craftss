@@ -1,13 +1,45 @@
-const mockRedisStore = new Map<string, unknown>();
-let mockRedisEnabled = false;
+const redisStore = new Map<string, unknown>();
+let redisAvailable = true;
+
+const kvStore = new Map<string, unknown>();
+let kvAvailable = false;
+let kvPrimary = false;
 
 jest.mock("./redis", () => ({
-  isRedisCacheEnabled: jest.fn(() => mockRedisEnabled),
-  redisGet: jest.fn(async (key: string) =>
-    mockRedisEnabled ? mockRedisStore.get(key) ?? null : null,
+  redisGetChecked: jest.fn(async (key: string) =>
+    redisAvailable
+      ? { ok: true, value: redisStore.get(key) ?? null }
+      : { ok: false },
   ),
   redisSet: jest.fn(async (key: string, value: unknown) => {
-    if (mockRedisEnabled) mockRedisStore.set(key, value);
+    redisStore.set(key, value);
+  }),
+  redisDel: jest.fn(async (keys: string[]) => {
+    keys.forEach((key) => redisStore.delete(key));
+  }),
+  redisDelByPrefix: jest.fn(async (prefix: string) => {
+    for (const key of [...redisStore.keys()]) {
+      if (key.startsWith(prefix)) redisStore.delete(key);
+    }
+  }),
+}));
+
+jest.mock("./kv-storefront", () => ({
+  STOREFRONT_CACHE_KEY_SUFFIX: "|v2",
+  isKvStorefrontPrimary: jest.fn(() => kvPrimary && kvAvailable),
+  kvGetChecked: jest.fn(async (key: string) =>
+    kvAvailable ? { ok: true, value: kvStore.get(key) ?? null } : { ok: false },
+  ),
+  kvSet: jest.fn(async (key: string, value: unknown) => {
+    if (kvAvailable) kvStore.set(key, value);
+  }),
+  kvDel: jest.fn(async (keys: string[]) => {
+    keys.forEach((key) => kvStore.delete(key));
+  }),
+  kvDelByPrefix: jest.fn(async (prefix: string) => {
+    for (const key of [...kvStore.keys()]) {
+      if (key.startsWith(prefix)) kvStore.delete(key);
+    }
   }),
 }));
 
@@ -21,25 +53,30 @@ jest.mock("next/cache", () => ({
       mockDataCacheStale !== undefined ? mockDataCacheStale : fn(...args),
 }));
 
-import { redisGet } from "./redis";
 import {
+  clearStorefrontCacheEntries,
   clearStorefrontMemoryCache,
   withStorefrontCache,
 } from "./storefront-cache";
+import { redisGetChecked, redisSet } from "./redis";
+import { kvGetChecked, kvSet } from "./kv-storefront";
 
 describe("withStorefrontCache", () => {
   beforeEach(() => {
     clearStorefrontMemoryCache();
-    mockRedisStore.clear();
-    mockRedisEnabled = false;
+    redisStore.clear();
+    kvStore.clear();
+    redisAvailable = true;
+    kvAvailable = false;
+    kvPrimary = false;
     mockDataCacheStale = undefined;
-    jest.mocked(redisGet).mockClear();
     jest.spyOn(console, "error").mockImplementation(() => {});
     jest.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
   it("serves the last known-good value when the loader fails", async () => {
@@ -57,7 +94,6 @@ describe("withStorefrontCache", () => {
     mode = "fail";
     const second = await withStorefrontCache(key, loader, { revalidate: 0 });
 
-    // Fresh read failed, so the previous payload is reused instead of throwing.
     expect(second).toEqual({ items: [1, 2, 3] });
   });
 
@@ -86,109 +122,164 @@ describe("withStorefrontCache", () => {
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
-  describe("with shared Redis", () => {
-    beforeEach(() => {
-      mockRedisEnabled = true;
+  it("reloads after another instance cleared the shared entry", async () => {
+    jest.useFakeTimers({ now: Date.now() });
+    const key = `sf:product:${Math.random()}`;
+    let version = 1;
+    const loader = jest.fn(async () => version);
+
+    await withStorefrontCache(key, loader, { revalidate: 1800 });
+
+    version = 2;
+    redisStore.clear();
+
+    for (let i = 0; i < 3; i += 1) {
+      jest.setSystemTime(Date.now() + 9_000);
+      expect(await withStorefrontCache(key, loader, { revalidate: 1800 })).toBe(
+        1,
+      );
+    }
+
+    jest.setSystemTime(Date.now() + 5_000);
+    const value = await withStorefrontCache(key, loader, { revalidate: 1800 });
+    expect(value).toBe(2);
+  });
+
+  it("falls through to the Data Cache after the trust window when Redis is unavailable", async () => {
+    jest.useFakeTimers({ now: Date.now() });
+    const key = `sf:product:${Math.random()}`;
+    const loader = jest.fn(async () => "value");
+
+    await withStorefrontCache(key, loader, { revalidate: 1800 });
+    redisAvailable = false;
+    jest.setSystemTime(Date.now() + 20_000);
+    await withStorefrontCache(key, loader, { revalidate: 1800 });
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(Date.now() + 11_000);
+    await withStorefrontCache(key, loader, { revalidate: 1800 });
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears exact keys without touching keys that share the prefix", async () => {
+    const loader = jest.fn(async () => "value");
+    await withStorefrontCache("sf:product:saree", loader, { revalidate: 1800 });
+    await withStorefrontCache("sf:product:saree-blue", loader, {
+      revalidate: 1800,
     });
 
-    it("serves the isolate copy without a Redis round trip for a short window", async () => {
-      const key = `test:trust:${Math.random()}`;
-      const loader = jest.fn(async () => "v1");
+    await clearStorefrontCacheEntries({ keys: ["sf:product:saree"] });
 
-      await withStorefrontCache(key, loader, { revalidate: 1800 });
-      jest.mocked(redisGet).mockClear();
-      const second = await withStorefrontCache(key, loader, {
+    expect(redisStore.has("sf:product:saree|v2")).toBe(false);
+    expect(redisStore.has("sf:product:saree-blue|v2")).toBe(true);
+
+    await withStorefrontCache("sf:product:saree-blue", loader, {
+      revalidate: 1800,
+    });
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes to both KV and Redis when KV is available", async () => {
+    kvAvailable = true;
+    kvPrimary = true;
+    clearStorefrontMemoryCache();
+    const key = `sf:dual:${Math.random()}`;
+    const loader = jest.fn(async () => "dual");
+
+    await withStorefrontCache(key, loader, { revalidate: 120 });
+
+    expect(kvStore.has(`${key}|v2`)).toBe(true);
+    expect(redisStore.has(`${key}|v2`)).toBe(true);
+    expect(kvSet).toHaveBeenCalled();
+    expect(redisSet).toHaveBeenCalled();
+  });
+
+  it("prefers KV over Redis on read when KV is primary", async () => {
+    kvAvailable = true;
+    kvPrimary = true;
+    clearStorefrontMemoryCache();
+    const key = `sf:kvhit:${Math.random()}`;
+    const cacheKey = `${key}|v2`;
+    kvStore.set(cacheKey, {
+      __swr: 1,
+      value: "from-kv",
+      freshUntil: Date.now() + 60_000,
+    });
+    redisStore.set(cacheKey, {
+      __swr: 1,
+      value: "from-redis",
+      freshUntil: Date.now() + 60_000,
+    });
+
+    const loader = jest.fn(async () => "from-loader");
+    const value = await withStorefrontCache(key, loader, { revalidate: 120 });
+
+    expect(value).toBe("from-kv");
+    expect(loader).not.toHaveBeenCalled();
+    expect(kvGetChecked).toHaveBeenCalledWith(cacheKey);
+  });
+
+  it("falls back to Redis and warms KV on KV miss", async () => {
+    kvAvailable = true;
+    kvPrimary = true;
+    clearStorefrontMemoryCache();
+    const key = `sf:warm:${Math.random()}`;
+    const cacheKey = `${key}|v2`;
+    redisStore.set(cacheKey, {
+      __swr: 1,
+      value: "from-redis",
+      freshUntil: Date.now() + 60_000,
+    });
+
+    const loader = jest.fn(async () => "from-loader");
+    const value = await withStorefrontCache(key, loader, { revalidate: 120 });
+
+    expect(value).toBe("from-redis");
+    expect(loader).not.toHaveBeenCalled();
+    expect(redisGetChecked).toHaveBeenCalledWith(cacheKey);
+    // Allow microtask for void kvSet warm
+    await Promise.resolve();
+    expect(kvStore.has(cacheKey)).toBe(true);
+  });
+
+  it("invalidates both KV and Redis", async () => {
+    kvAvailable = true;
+    kvPrimary = true;
+    const key = "sf:product:clear-me";
+    kvStore.set(`${key}|v2`, { v: 1 });
+    redisStore.set(`${key}|v2`, { v: 1 });
+    kvStore.set("sf:product:keep|v2", { v: 1 });
+    redisStore.set("sf:product:keep|v2", { v: 1 });
+
+    await clearStorefrontCacheEntries({ keys: [key] });
+
+    expect(kvStore.has(`${key}|v2`)).toBe(false);
+    expect(redisStore.has(`${key}|v2`)).toBe(false);
+    expect(kvStore.has("sf:product:keep|v2")).toBe(true);
+    expect(redisStore.has("sf:product:keep|v2")).toBe(true);
+  });
+
+  it("dataCache:false refills Redis from the loader, not a stale Data Cache", async () => {
+    const key = `test:settings:${Math.random()}`;
+    // Admin saved: Redis cleared, but the Data Cache still holds the old row.
+    mockDataCacheStale = "old";
+    const loader = jest.fn(async () => "new");
+
+    expect(
+      await withStorefrontCache(key, loader, {
         revalidate: 1800,
-      });
+        dataCache: false,
+      }),
+    ).toBe("new");
+    await Promise.resolve();
+    expect((redisStore.get(`${key}|v2`) as { value: string }).value).toBe(
+      "new",
+    );
 
-      expect(second).toBe("v1");
-      expect(loader).toHaveBeenCalledTimes(1);
-      expect(redisGet).not.toHaveBeenCalled();
-    });
-
-    it("picks up an admin invalidation made on another instance within seconds", async () => {
-      const key = `test:invalidate:${Math.random()}`;
-      let version = "old";
-      const loader = jest.fn(async () => version);
-      const start = Date.now();
-      const now = jest.spyOn(Date, "now").mockReturnValue(start);
-
-      await withStorefrontCache(key, loader, { revalidate: 1800 });
-
-      // Another instance saved in admin: Redis cleared, this isolate's memory not.
-      mockRedisStore.clear();
-      version = "new";
-
-      now.mockReturnValue(start + 5_000);
-      expect(await withStorefrontCache(key, loader, { revalidate: 1800 })).toBe(
-        "old",
-      );
-
-      now.mockReturnValue(start + 16_000);
-      expect(await withStorefrontCache(key, loader, { revalidate: 1800 })).toBe(
-        "new",
-      );
-      expect(loader).toHaveBeenCalledTimes(2);
-    });
-
-    it("keeps using a still-valid Redis entry after the memory window", async () => {
-      const key = `test:recheck:${Math.random()}`;
-      const loader = jest.fn(async () => "v1");
-      const start = Date.now();
-      const now = jest.spyOn(Date, "now").mockReturnValue(start);
-
-      await withStorefrontCache(key, loader, { revalidate: 1800 });
-      now.mockReturnValue(start + 16_000);
-      expect(await withStorefrontCache(key, loader, { revalidate: 1800 })).toBe(
-        "v1",
-      );
-      expect(loader).toHaveBeenCalledTimes(1);
-    });
-
-    it("falls back to the isolate copy when the reload fails after invalidation", async () => {
-      const key = `test:invalidate-fail:${Math.random()}`;
-      let fail = false;
-      const loader = jest.fn(async () => {
-        if (fail) throw new Error("connection terminated");
-        return "old";
-      });
-      const start = Date.now();
-      const now = jest.spyOn(Date, "now").mockReturnValue(start);
-
-      await withStorefrontCache(key, loader, { revalidate: 1800 });
-      mockRedisStore.clear();
-      fail = true;
-      now.mockReturnValue(start + 16_000);
-
-      expect(await withStorefrontCache(key, loader, { revalidate: 1800 })).toBe(
-        "old",
-      );
-    });
-
-    it("dataCache:false refills Redis from the loader, not a stale Data Cache", async () => {
-      const key = `test:settings:${Math.random()}`;
-      const start = Date.now();
-      const now = jest.spyOn(Date, "now").mockReturnValue(start);
-      // Admin saved: Redis cleared, but the Data Cache still holds the old row.
-      mockDataCacheStale = "old";
-      const loader = jest.fn(async () => "new");
-
-      expect(
-        await withStorefrontCache(key, loader, {
-          revalidate: 1800,
-          dataCache: false,
-        }),
-      ).toBe("new");
-      await Promise.resolve();
-      expect((mockRedisStore.get(`${key}|v2`) as { value: string }).value).toBe(
-        "new",
-      );
-
-      const other = `test:products:${Math.random()}`;
-      now.mockReturnValue(start + 1);
-      expect(
-        await withStorefrontCache(other, loader, { revalidate: 1800 }),
-      ).toBe("old");
-    });
+    clearStorefrontMemoryCache();
+    const other = `test:products:${Math.random()}`;
+    expect(await withStorefrontCache(other, loader, { revalidate: 1800 })).toBe(
+      "old",
+    );
   });
 });

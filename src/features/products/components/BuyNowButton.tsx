@@ -14,9 +14,9 @@ import {
 } from "@/features/checkout/format-checkout-error";
 import { startCheckout } from "@/features/checkout/startCheckout";
 import { useCheckoutProgress } from "@/features/checkout/useCheckoutProgress";
+import { isProductOutOfStock } from "@/lib/products/stock";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCheckoutChrome } from "@/providers/CheckoutChromeProvider";
-import { useStockControlConfig } from "@/providers/StockControlProvider";
 
 type BuyNowButtonProps = {
   productId: string;
@@ -26,11 +26,9 @@ type BuyNowButtonProps = {
 
 function BuyNowButton({ productId, quantity = 1, stock }: BuyNowButtonProps) {
   const { user } = useAuth();
-  const stockControl = useStockControlConfig();
   const { toast } = useToast();
   const { setHideStoreChrome } = useCheckoutChrome();
-  const isOutOfStock =
-    stockControl.enabled && typeof stock === "number" && stock <= 0;
+  const isOutOfStock = isProductOutOfStock(stock);
 
   const [open, setOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);

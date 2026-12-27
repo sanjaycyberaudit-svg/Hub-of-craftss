@@ -1,11 +1,16 @@
 import {
   DEFAULT_PRODUCT_OPTION_NAME,
   LEGACY_OPTION_GROUP_ID,
+  formatStorefrontOptionLabel,
+  getActiveOptionGroups,
   getMinSelectableOptionPrice,
+  getSelectableGroupOptions,
+  getVisibleOptionGroups,
   normalizeProductSizeConfig,
   resolveListPriceForSelection,
   serializeProductSizeConfig,
   sumSelectedOptionListPrices,
+  toPublicSizeConfigPayload,
 } from "./sizeConfig-shared";
 
 describe("normalizeProductSizeConfig", () => {
@@ -184,5 +189,38 @@ describe("multi-group pricing", () => {
         preferMinWhenUnselected: true,
       }),
     ).toBe(400);
+  });
+});
+
+describe("storefront visibility for stock 0", () => {
+  const config = normalizeProductSizeConfig({
+    enabled: true,
+    groups: [
+      {
+        id: "size",
+        name: "Size",
+        options: [
+          { value: "500 GRAM", qty: 4, price: 200 },
+          { value: "1 KG", qty: 0, price: 350 },
+        ],
+      },
+    ],
+  });
+
+  it("keeps stock 0 choices visible and unsellable", () => {
+    expect(getVisibleOptionGroups(config)[0].options).toHaveLength(2);
+    expect(getSelectableGroupOptions(config.groups[0])).toHaveLength(1);
+    expect(getActiveOptionGroups(config)).toHaveLength(1);
+    expect(formatStorefrontOptionLabel(config.groups[0].options[1])).toBe(
+      "1 KG · Out of stock",
+    );
+  });
+
+  it("includes stock 0 choices in the public payload", () => {
+    const payload = toPublicSizeConfigPayload(config);
+    expect(payload.enabled).toBe(true);
+    expect(payload.groups[0].options.map((option) => option.qty)).toEqual([
+      4, 0,
+    ]);
   });
 });

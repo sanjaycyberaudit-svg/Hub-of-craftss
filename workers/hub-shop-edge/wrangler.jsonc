@@ -1,0 +1,41 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "hub-shop-edge",
+  "account_id": "542992b23690c0c07bb23e5fecffa6ec",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-14",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  // Primary: service-bind to OpenNext Worker `hub-of-craftss`.
+  // Flip ORIGIN_MODE to "vercel" + redeploy to roll back (Vercel currently 402 disabled).
+  "vars": {
+    // cloudflare = OpenNext primary (required for recovery while Vercel is 402).
+    // vercel = hubs-of-craftss-project.vercel.app backup when billing is restored.
+    "ORIGIN_MODE": "cloudflare"
+  },
+  "services": [
+    {
+      "binding": "APP",
+      "service": "hub-of-craftss"
+    }
+  ],
+  // Same schedules as vercel.json — hit OpenNext (or Vercel backup) via fetchOrigin.
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  // Apex via zone routes (not custom_domain) so existing proxied DNS keeps working.
+  // ORIGIN_MODE=cloudflare because Vercel backup is currently DEPLOYMENT_DISABLED (402).
+  // Flip ORIGIN_MODE to vercel after Vercel billing restores.
+  "routes": [
+    {
+      "pattern": "hubsofcraftss.com/*",
+      "zone_name": "hubsofcraftss.com"
+    },
+    {
+      "pattern": "www.hubsofcraftss.com/*",
+      "zone_name": "hubsofcraftss.com"
+    }
+  ]
+}

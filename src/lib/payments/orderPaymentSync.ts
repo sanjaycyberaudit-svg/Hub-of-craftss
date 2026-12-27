@@ -1,4 +1,8 @@
 import db from "@/lib/supabase/db";
+import {
+  getIntegrationSetting,
+  INTEGRATION_KEYS,
+} from "@/lib/integrations/settings";
 import { carts, orders, type SelectOrders } from "@/lib/supabase/schema";
 import { notifyOrderConfirmationEmail } from "@/lib/email/order-confirmation-email";
 import { notifyVeloOrderPushSafe } from "@/lib/integrations/velo-order-push";
@@ -125,7 +129,18 @@ async function ensurePaidOrderSideEffects(order: SelectOrders) {
   await runPaidOrderSideEffects(order);
 }
 
+/**
+ * Stock is only ever reserved/deducted when stock control is enabled. With it
+ * off there is nothing to give back, and the "orphan" release fallback would
+ * ADD stock that was never removed — so skip releases entirely.
+ */
+async function isStockControlEnabled(): Promise<boolean> {
+  const setting = await getIntegrationSetting(INTEGRATION_KEYS.stockControl);
+  return Boolean(setting?.isEnabled);
+}
+
 async function maybeReleaseUnpaidReservation(orderId: string, reason: string) {
+  if (!(await isStockControlEnabled())) return;
   await releaseStockReservation(orderId, reason, {
     allowOrphanFallback: true,
   }).catch((error) => {

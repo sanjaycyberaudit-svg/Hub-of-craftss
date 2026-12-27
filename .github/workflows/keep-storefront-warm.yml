@@ -86,7 +86,10 @@ jobs:
           check_route "/"
           check_route "/shop"
 
-      - name: Release expired stock reservations
+      # Also reconciles unpaid PhonePe orders against PhonePe's real status
+      # first, so a captured payment that never reached us is recorded
+      # (and its stock kept) before any hold is released.
+      - name: Reconcile PhonePe payments and release expired stock reservations
         shell: bash
         env:
           SITE_ORIGIN: https://hubsofcraftss.com

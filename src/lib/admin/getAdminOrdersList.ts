@@ -1,5 +1,6 @@
 import { buildShippingAddressCopyText } from "@/lib/orders/shipping-address-text";
 import { pickOrderPricingMeta } from "@/lib/orders/order-payment-breakdown";
+import { readPurchasedOptionFromMeta } from "@/lib/orders/purchased-option";
 import {
   resolveCheckoutOutcome,
   type CheckoutOutcome,
@@ -17,6 +18,12 @@ import {
   orders,
   products,
 } from "@/lib/supabase/schema";
+import {
+  resolveOrderLineImageAlt,
+  resolveOrderLineImageKey,
+  resolveOrderLineProductCode,
+  resolveOrderLineProductName,
+} from "@/lib/orders/order-line-display";
 import { keytoUrl } from "@/lib/utils";
 import { and, desc, eq, gte, inArray, lt, sql, type SQL } from "drizzle-orm";
 import {
@@ -35,6 +42,7 @@ export {
 
 export type AdminOrderLineView = {
   id: string;
+  productId: string | null;
   quantity: number;
   /** Exclusive unit price snapshot (order_lines.price). */
   unitPrice: number;
@@ -42,6 +50,8 @@ export type AdminOrderLineView = {
   productCode: string | null;
   imageUrl: string;
   imageAlt: string;
+  /** Purchased variant/option from checkout payment_meta, if any. */
+  purchasedOption: string | null;
 };
 
 export type AdminOrderListView = {
@@ -101,8 +111,8 @@ function buildSegmentWhereClause(segment: AdminOrdersSegment): SQL {
     return sql`${paymentStatus} in ('paid', 'success', 'captured')`;
   }
 
-  // "Needs attention": not cancelled AND (order pending OR payment unpaid/pending/failed).
-  return sql`${orderStatus} <> 'cancelled' and (${orderStatus} = 'pending' or ${paymentStatus} in ('unpaid', 'pending', 'failed'))`;
+  // "Needs attention": not canceled/cancelled AND (order pending OR payment unpaid/pending/failed).
+  return sql`${orderStatus} not in ('cancelled', 'canceled') and (${orderStatus} = 'pending' or ${paymentStatus} in ('unpaid', 'pending', 'failed'))`;
 }
 
 function buildDateWhereClause(
@@ -153,7 +163,7 @@ export async function getAdminOrdersCounts(
   const paymentStatus = sql`lower(trim(${orders.payment_status}))`;
   const orderStatus = sql`lower(trim(coalesce(${orders.order_status}, '')))`;
   const paidPredicate = sql`${paymentStatus} in ('paid', 'success', 'captured')`;
-  const pendingPredicate = sql`${orderStatus} <> 'cancelled' and (${orderStatus} = 'pending' or ${paymentStatus} in ('unpaid', 'pending', 'failed'))`;
+  const pendingPredicate = sql`${orderStatus} not in ('cancelled', 'canceled') and (${orderStatus} = 'pending' or ${paymentStatus} in ('unpaid', 'pending', 'failed'))`;
 
   let paidFilter = paidPredicate;
   if (dateFilter) {
@@ -199,10 +209,14 @@ async function loadOrderLinesByOrderId(
     .select({
       id: orderLines.id,
       orderId: orderLines.orderId,
+      productId: orderLines.productId,
       quantity: orderLines.quantity,
       unitPrice: orderLines.price,
       productName: products.name,
       productCode: products.productCode,
+      productNameSnapshot: orderLines.productNameSnapshot,
+      productCodeSnapshot: orderLines.productCodeSnapshot,
+      productImageKeySnapshot: orderLines.productImageKeySnapshot,
       imageKey: medias.key,
       imageAlt: medias.alt,
     })
@@ -212,14 +226,18 @@ async function loadOrderLinesByOrderId(
     .where(inArray(orderLines.orderId, orderIds));
 
   for (const row of lineRows) {
+    const imageKey = resolveOrderLineImageKey(row);
+    const productName = resolveOrderLineProductName(row);
     const line: AdminOrderLineView = {
       id: row.id,
+      productId: row.productId ?? null,
       quantity: row.quantity,
       unitPrice: Number(row.unitPrice ?? 0) || 0,
-      productName: row.productName || "Product",
-      productCode: row.productCode ?? null,
-      imageUrl: keytoUrl(row.imageKey ?? undefined),
-      imageAlt: row.imageAlt || row.productName || "Product image",
+      productName,
+      productCode: resolveOrderLineProductCode(row),
+      imageUrl: keytoUrl(imageKey ?? undefined),
+      imageAlt: resolveOrderLineImageAlt(row),
+      purchasedOption: null,
     };
 
     const existing = linesByOrderId.get(row.orderId) ?? [];
@@ -385,7 +403,13 @@ export async function getAdminOrdersList(
           customerMobile: row.customerMobile,
           shippingAddress,
         }),
-        lines: linesByOrderId.get(row.id) ?? [],
+        lines: (linesByOrderId.get(row.id) ?? []).map((line) => ({
+          ...line,
+          purchasedOption: readPurchasedOptionFromMeta(
+            row.paymentMeta,
+            line.productId,
+          ),
+        })),
       });
     } catch (error) {
       console.error("[admin/orders] row map failed:", row.id, error);

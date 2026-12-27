@@ -1,10 +1,12 @@
-import { createServiceRoleClient } from "@/lib/supabase/service";
 import { resolveStockControlConfig } from "@/lib/integrations/settings";
 import {
   isPaidPaymentStatus,
   needsPaymentAttention,
-  normalizeOrderStatus,
 } from "@/lib/orders/paymentStatus";
+import db, { withDbAsync } from "@/lib/supabase/db";
+import { createServiceRoleClient } from "@/lib/supabase/service";
+import { orderLines, orders, products } from "@/lib/supabase/schema";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { cache } from "react";
 
 export { isLiveCatalogProduct } from "@/lib/admin/catalog-product-metrics";
@@ -117,6 +119,14 @@ type ProductRow = {
   stock: number | null;
 };
 
+type OrderLineRow = {
+  orderId: string | null;
+  product_id: string | null;
+  quantity: number;
+  price: string | number;
+  product_name_snapshot: string | null;
+};
+
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let index = 0; index < items.length; index += size) {
@@ -149,14 +159,6 @@ async function fetchOrderLinesByOrderIds(
   return results.flatMap((result) => (result.data ?? []) as OrderLineRow[]);
 }
 
-async function fetchPaidOrderLines(
-  supabase: ReturnType<typeof createServiceRoleClient>,
-  paidOrderIds: string[],
-): Promise<OrderLineRow[]> {
-  return fetchOrderLinesByOrderIds(supabase, paidOrderIds);
-}
-
-/** Product ids that still exist in the catalog (so dashboard links don't 404). */
 async function fetchExistingProductIds(
   supabase: ReturnType<typeof createServiceRoleClient>,
   productIds: string[],
@@ -181,14 +183,6 @@ async function fetchExistingProductIds(
   }
   return existing;
 }
-
-type OrderLineRow = {
-  orderId: string | null;
-  product_id: string | null;
-  quantity: number;
-  price: string | number;
-  product_name_snapshot: string | null;
-};
 
 function productNameFromLine(row: OrderLineRow): string {
   const snapshot = row.product_name_snapshot?.trim();
@@ -322,15 +316,178 @@ function toRecentOrderRow(
   };
 }
 
-export const getDashboardStats = cache(async (): Promise<DashboardStats> => {
-  const supabase = createServiceRoleClient();
-  const stockControl = await resolveStockControlConfig();
-  const lowStockThreshold = Math.min(
-    99,
-    Math.max(1, Math.round(stockControl.lowStockThreshold || 5)),
-  );
+async function getDashboardStatsFromDb(
+  lowStockThreshold: number,
+): Promise<DashboardStats> {
+  return withDbAsync(async () => {
+    // Few sequential queries — Worker postgres clients use max:1; a 9-way
+    // Promise.all was failing under Hyperdrive and rendering empty admin zeros.
+    const catalog = await db.execute<{
+      total_products: number;
+      featured_products: number;
+      low_stock_count: number;
+      out_of_stock_count: number;
+      collection_count: number;
+      customer_count: number;
+    }>(sql`
+      select
+        (select count(*)::int from products where is_draft = false and archived_at is null) as total_products,
+        (select count(*)::int from products where is_draft = false and archived_at is null and featured = true) as featured_products,
+        (select count(*)::int from products where is_draft = false and archived_at is null and stock >= 1 and stock < ${lowStockThreshold}) as low_stock_count,
+        (select count(*)::int from products where is_draft = false and archived_at is null and stock = 0) as out_of_stock_count,
+        (select count(*)::int from collections) as collection_count,
+        (select count(*)::int from profiles) as customer_count
+    `);
 
-  // Catalog metrics count live product rows (SKUs), never sum of stock units.
+    const catalogRow = (
+      catalog as unknown as Array<Record<string, number>>
+    )[0] ?? {
+      total_products: 0,
+      featured_products: 0,
+      low_stock_count: 0,
+      out_of_stock_count: 0,
+      collection_count: 0,
+      customer_count: 0,
+    };
+
+    const orderRows = await db
+      .select({
+        id: orders.id,
+        amount: orders.amount,
+        currency: orders.currency,
+        email: orders.email,
+        name: orders.name,
+        payment_status: orders.payment_status,
+        order_status: orders.order_status,
+        created_at: orders.createdAt,
+        payment_meta: orders.payment_meta,
+      })
+      .from(orders)
+      .orderBy(desc(orders.createdAt));
+
+    const allOrders: OrderRow[] = orderRows.map((row) => ({
+      id: row.id,
+      amount: row.amount,
+      currency: row.currency,
+      email: row.email,
+      name: row.name,
+      payment_status: row.payment_status,
+      order_status: row.order_status,
+      created_at:
+        row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : String(row.created_at),
+      payment_meta: row.payment_meta,
+    }));
+
+    const liveProduct = and(
+      eq(products.isDraft, false),
+      isNull(products.archivedAt),
+    );
+
+    const lowStockRows = await db
+      .select({
+        id: products.id,
+        name: products.name,
+        stock: products.stock,
+      })
+      .from(products)
+      .where(
+        and(
+          liveProduct,
+          gte(products.stock, 1),
+          lt(products.stock, lowStockThreshold),
+        ),
+      )
+      .orderBy(asc(products.stock))
+      .limit(8);
+
+    const outOfStockRows = await db
+      .select({
+        id: products.id,
+        name: products.name,
+        stock: products.stock,
+      })
+      .from(products)
+      .where(and(liveProduct, eq(products.stock, 0)))
+      .limit(5);
+
+    const paidOrderIds = allOrders
+      .filter((order) => isPaidPaymentStatus(order.payment_status))
+      .map((order) => order.id);
+    const recentOrderIds = allOrders.slice(0, 6).map((order) => order.id);
+    const lineOrderIds = [...new Set([...paidOrderIds, ...recentOrderIds])];
+
+    const lineRows =
+      lineOrderIds.length === 0
+        ? []
+        : await db
+            .select({
+              orderId: orderLines.orderId,
+              product_id: orderLines.productId,
+              quantity: orderLines.quantity,
+              price: orderLines.price,
+              product_name_snapshot: orderLines.productNameSnapshot,
+            })
+            .from(orderLines)
+            .where(inArray(orderLines.orderId, lineOrderIds));
+
+    const topProductRows: OrderLineRow[] = lineRows.filter(
+      (row) => row.orderId && paidOrderIds.includes(row.orderId),
+    );
+    const recentOrderLines: OrderLineRow[] = lineRows.filter(
+      (row) => row.orderId && recentOrderIds.includes(row.orderId),
+    );
+
+    const paidLineProductIds = [
+      ...new Set(
+        topProductRows
+          .map((row) => row.product_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+
+    const existingProductIds = new Set<string>();
+    if (paidLineProductIds.length > 0) {
+      const existingRows = await db
+        .select({ id: products.id })
+        .from(products)
+        .where(inArray(products.id, paidLineProductIds));
+      for (const row of existingRows) existingProductIds.add(row.id);
+    }
+
+    return computeStats({
+      allOrders,
+      existingProductIds,
+      totalProducts: Number(catalogRow.total_products ?? 0),
+      featuredProducts: Number(catalogRow.featured_products ?? 0),
+      lowStockCount: Number(catalogRow.low_stock_count ?? 0),
+      outOfStockCount: Number(catalogRow.out_of_stock_count ?? 0),
+      lowStockThreshold,
+      lowStockRows: lowStockRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        stock: row.stock,
+      })),
+      outOfStockRows: outOfStockRows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        stock: row.stock,
+      })),
+      collectionCount: Number(catalogRow.collection_count ?? 0),
+      customerCount: Number(catalogRow.customer_count ?? 0),
+      topProductRows,
+      recentOrderLines,
+    });
+  });
+}
+
+/** THRY-compatible Supabase REST path (fallback when Hyperdrive/Postgres fails). */
+async function getDashboardStatsFromSupabase(
+  lowStockThreshold: number,
+): Promise<DashboardStats> {
+  const supabase = createServiceRoleClient();
+
   const [
     ordersRes,
     totalProductsRes,
@@ -411,7 +568,7 @@ export const getDashboardStats = cache(async (): Promise<DashboardStats> => {
     .map((order) => order.id);
   const recentOrderIds = allOrders.slice(0, 6).map((order) => order.id);
   const [topProductRows, recentOrderLines] = await Promise.all([
-    fetchPaidOrderLines(supabase, paidOrderIds),
+    fetchOrderLinesByOrderIds(supabase, paidOrderIds),
     fetchOrderLinesByOrderIds(supabase, recentOrderIds),
   ]);
 
@@ -442,6 +599,33 @@ export const getDashboardStats = cache(async (): Promise<DashboardStats> => {
     topProductRows,
     recentOrderLines,
   });
+}
+
+export const getDashboardStats = cache(async (): Promise<DashboardStats> => {
+  const stockControl = await resolveStockControlConfig();
+  const lowStockThreshold = Math.min(
+    99,
+    Math.max(1, Math.round(stockControl.lowStockThreshold || 5)),
+  );
+
+  try {
+    return await getDashboardStatsFromDb(lowStockThreshold);
+  } catch (dbError) {
+    console.error(
+      "[admin/dashboard] Hyperdrive/Postgres path failed, trying Supabase REST:",
+      dbError,
+    );
+    try {
+      return await getDashboardStatsFromSupabase(lowStockThreshold);
+    } catch (restError) {
+      console.error("[admin/dashboard] Supabase REST path failed:", restError);
+      const dbMsg =
+        dbError instanceof Error ? dbError.message : String(dbError);
+      const restMsg =
+        restError instanceof Error ? restError.message : String(restError);
+      throw new Error(`DB: ${dbMsg} | REST: ${restMsg}`);
+    }
+  }
 });
 
 function computeStats({
@@ -566,9 +750,7 @@ function computeStats({
     });
   }
 
-  const unpaidPaid = allOrders.filter(
-    (o) => normalizeOrderStatus(o.payment_status) === "unpaid",
-  );
+  const unpaidPaid = allOrders.filter((o) => needsPaymentAttention(o));
   if (unpaidPaid.length > 0 && notifications.length < 8) {
     notifications.push({
       id: "payment-unpaid",

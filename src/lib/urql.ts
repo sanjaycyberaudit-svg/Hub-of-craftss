@@ -16,13 +16,13 @@ export const makeClient = (access_token?: string) => {
     exchanges: [cacheExchange, fetchExchange],
     fetch: graphqlFetch,
     fetchOptions: () => {
+      const anon = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       const headers: Record<string, string> = {
-        apiKey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+        apikey: anon,
+        apiKey: anon,
+        // Supabase GraphQL expects a JWT even for anon reads.
+        Authorization: `Bearer ${access_token || anon}`,
       };
-
-      if (access_token) {
-        headers.Authorization = `Bearer ${access_token}`;
-      }
 
       return {
         headers,

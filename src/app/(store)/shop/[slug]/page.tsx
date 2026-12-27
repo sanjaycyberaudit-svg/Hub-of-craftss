@@ -11,8 +11,11 @@ import {
 } from "@/features/products";
 import { AddToWishListButton } from "@/features/wishlists";
 import {
+  formatStorefrontOptionLabel,
+  getActiveOptionGroups,
   getProductOptionDisplayName,
   getProductSizeConfig,
+  getVisibleOptionGroups,
 } from "@/lib/products/sizeConfig";
 import { buildBreadcrumbJsonLd, buildProductJsonLd } from "@/lib/seo/json-ld";
 import { buildSocialImages } from "@/lib/seo/social-image";
@@ -129,12 +132,8 @@ async function ProductDetailPage({ params }: Props) {
   const pricingProduct = resolvedPricing
     ? toProductDiscountFields(resolvedPricing)
     : productEdge.node;
-  const hasConfiguredSizes =
-    sizeConfig.enabled &&
-    (sizeConfig.groups?.some((group) =>
-      group.options.some((option) => Number(option.qty ?? 0) > 0),
-    ) ??
-      sizeConfig.options.some((option) => Number(option.qty ?? 0) > 0));
+  const visibleGroups = getVisibleOptionGroups(sizeConfig);
+  const hasConfiguredSizes = visibleGroups.length > 0;
   const optionName = getProductOptionDisplayName(sizeConfig);
   const displayPricing = hasConfiguredSizes
     ? toProductDiscountFields(
@@ -146,34 +145,15 @@ async function ProductDetailPage({ params }: Props) {
       )
     : pricingProduct;
 
-  const storefrontSizeLabels = sizeConfig.groups?.length
-    ? sizeConfig.groups.flatMap((group) =>
-        group.options
-          .filter((option) => Number(option.qty ?? 0) > 0)
-          .map((option) => {
-            const value = String(option.value ?? option.size ?? "")
-              .trim()
-              .toUpperCase();
-            const label = !value
-              ? `${option.qty}`
-              : /^[A-Z]+$/.test(value)
-                ? `${value} : ${option.qty}`
-                : value;
-            return sizeConfig.groups.length > 1
-              ? `${group.name}: ${label}`
-              : label;
-          }),
-      )
-    : sizeConfig.options
-        .filter((option) => Number(option.qty ?? 0) > 0)
-        .map((option) => {
-          const value = String(option.value ?? option.size ?? "")
-            .trim()
-            .toUpperCase();
-          if (!value) return `${option.qty}`;
-          if (/^[A-Z]+$/.test(value)) return `${value} : ${option.qty}`;
-          return value;
-        });
+  const storefrontSizeLabels = visibleGroups.flatMap((group) =>
+    group.options.map((option) => {
+      const label = formatStorefrontOptionLabel(option);
+      return visibleGroups.length > 1 ? `${group.name}: ${label}` : label;
+    }),
+  );
+  const variantInStock = hasConfiguredSizes
+    ? getActiveOptionGroups(sizeConfig).length > 0
+    : Number(stock ?? 0) > 0;
 
   const availableLabel =
     (sizeConfig.groups?.length ?? 0) > 1
@@ -201,7 +181,7 @@ async function ProductDetailPage({ params }: Props) {
             description,
             price: jsonLdPrice,
             imageUrl: featuredImage?.key ? keytoUrl(featuredImage.key) : null,
-            inStock: Number(stock ?? 0) > 0,
+            inStock: variantInStock,
           }),
         ]}
       />
@@ -241,7 +221,8 @@ async function ProductDetailPage({ params }: Props) {
                 </>
               ) : null}
               <LowStockNotice
-                stock={stock}
+                stock={hasConfiguredSizes ? null : stock}
+                outOfStock={hasConfiguredSizes && !variantInStock}
                 className="text-sm font-medium text-destructive"
               />
               {hasConfiguredSizes ? (

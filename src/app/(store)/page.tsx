@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Shell } from "@/components/layouts/Shell";
 import { DeferredStoreButterflies } from "@/components/layouts/DeferredStoreButterflies";
 import { Icons } from "@/components/layouts/icons";
@@ -12,7 +13,6 @@ import {
 import { heroSlides } from "@/config/heroSlides";
 import { getHomeBannerSlidesCached } from "@/lib/integrations/settings";
 import { withTimeoutFallback } from "@/lib/resilience";
-import { getDraftProductIdsSafe } from "@/lib/storefront/draft-product-ids";
 import { getLandingPageDataCached } from "@/lib/storefront/landing-data";
 import { getShopByPriceBucketsCached } from "@/lib/storefront/shop-by-price";
 import { getProductPackLabelsByIds } from "@/lib/products/pack.server";
@@ -54,50 +54,42 @@ export const metadata: Metadata = {
   },
 };
 
-const SECTION_TIMEOUT_MS = 5000;
+/** Keep under Workers Free CPU; landing is GraphQL-only and must win first. */
+const SECTION_TIMEOUT_MS = 8000;
 
 export default async function Home() {
-  const [homeBannerSlides, data, draftProductIds, priceBuckets] =
-    await Promise.all([
-      withTimeoutFallback(
-        "home:banner",
-        getHomeBannerSlidesCached(),
-        SECTION_TIMEOUT_MS,
-        null,
-      ),
-      withTimeoutFallback(
-        "home:landing",
-        getLandingPageDataCached(),
-        SECTION_TIMEOUT_MS,
-        null,
-      ),
-      withTimeoutFallback<string[] | null>(
-        "home:drafts",
-        getDraftProductIdsSafe(),
-        SECTION_TIMEOUT_MS,
-        null,
-      ),
-      withTimeoutFallback<
-        Awaited<ReturnType<typeof getShopByPriceBucketsCached>>
-      >(
-        "home:priceBuckets",
-        getShopByPriceBucketsCached(),
-        SECTION_TIMEOUT_MS,
-        [],
-      ),
-    ]);
+  // Landing first (GraphQL-only). Do not Promise.all with Drizzle — a hung
+  // Postgres connect on Workers blocks the isolate so section timeouts never fire.
+  const data = await withTimeoutFallback(
+    "home:landing",
+    getLandingPageDataCached(),
+    SECTION_TIMEOUT_MS,
+    null,
+  );
+
+  const [homeBannerSlides, priceBuckets] = await Promise.all([
+    withTimeoutFallback(
+      "home:banner",
+      getHomeBannerSlidesCached(),
+      SECTION_TIMEOUT_MS,
+      null,
+    ),
+    withTimeoutFallback<
+      Awaited<ReturnType<typeof getShopByPriceBucketsCached>>
+    >(
+      "home:priceBuckets",
+      getShopByPriceBucketsCached(),
+      Math.min(SECTION_TIMEOUT_MS, 4000),
+      [],
+    ),
+  ]);
 
   // Contact comes from store layout providers; use site default for this section only.
   const phone = siteConfig.phone;
 
-  // Without the draft list we cannot prove a product is publishable, so the
-  // reels section stays empty rather than risking an unfinished listing.
-  const draftIds = draftProductIds === null ? null : new Set(draftProductIds);
+  // Drafts are excluded in LandingRouteQuery (is_draft: false) — no Drizzle.
   const products = data?.products;
-  const featuredProducts =
-    draftIds === null
-      ? []
-      : products?.edges?.filter((edge) => !draftIds.has(edge.node.id)) ?? [];
+  const featuredProducts = products?.edges ?? [];
   const collectionScrollCards = data?.collectionScrollCards;
   const homeTestimonials = data?.homeTestimonials;
   const slides = homeBannerSlides?.length ? homeBannerSlides : heroSlides;
@@ -116,10 +108,13 @@ export default async function Home() {
           <div className="rounded-lg border border-amber-300 bg-amber-50 p-6 my-6 text-sm">
             <p className="font-semibold mb-2">Store data not loaded</p>
             <p className="text-muted-foreground mb-2">
-              Enable GraphQL in Supabase: SQL Editor → run{" "}
-              <code className="bg-card px-1">
-                supabase/02-enable-graphql.sql
-              </code>
+              Catalog is temporarily unavailable. GraphQL is enabled — this is
+              usually a Worker timeout or cache miss. Refresh in a moment, or
+              open{" "}
+              <Link className="underline" href="/shop">
+                /shop
+              </Link>
+              .
             </p>
           </div>
         ) : null}

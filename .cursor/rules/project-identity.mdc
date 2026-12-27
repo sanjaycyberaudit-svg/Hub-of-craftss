@@ -13,4 +13,8 @@ Before any auth, Cloudflare, R2, Supabase, Vercel, wrangler, deploy, or env work
 4. Run **`npm run validate:identity`** (and `npm run validate:identity:login` when touching Cloudflare login) after identity or env changes.
 5. Never commit secrets (`.env.local`, API keys). Identity file holds public pins only.
 
-Canonical values live in `project.identity.json` (`site`, `supabase`, `cloudflare`, `vercel`, `github`, `authRedirectOrigins`).
+Canonical values live in `project.identity.json` (`site`, `supabase`, `cloudflare`, `vercel`, `github`, `authRedirectOrigins`, `lockedResources`).
+
+## Locked Cloudflare surface
+
+Treat `lockedResources` as hard locks: never disable R2, delete HOC buckets/Workers, or rewrite HOC DNS/secrets unless the user explicitly requested that HOC change in this chat. Other shops (THRY, textiles, etc.) must use their own Cloudflare accounts — never this one.

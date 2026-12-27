@@ -4,48 +4,24 @@ import {
   DEFAULT_PRODUCT_OPTION_NAME,
   getProductSizeConfig,
   getProductSizeConfigsByProductIds,
+  toPublicSizeConfigPayload,
   type ProductSizeConfig,
+  type PublicSizeConfigPayload,
 } from "@/lib/products/sizeConfig";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-function toApiPayload(config: ProductSizeConfig) {
-  const groups = (config.groups ?? [])
-    .map((group) => ({
-      id: group.id,
-      name: group.name || DEFAULT_PRODUCT_OPTION_NAME,
-      options: group.options
-        .filter((option) => Number(option.qty ?? 0) > 0)
-        .map((option) => ({
-          value: option.value,
-          size: option.value,
-          qty: option.qty,
-          price: option.price,
-        })),
-    }))
-    .filter((group) => group.options.length > 0);
-
-  const first = groups[0];
-  return {
-    enabled: config.enabled && groups.length > 0,
-    name: first?.name || config.name || DEFAULT_PRODUCT_OPTION_NAME,
-    options: first?.options ?? [],
-    groups,
-  };
-}
-
-const emptyPayload = {
+const emptyPayload: PublicSizeConfigPayload = {
   enabled: false,
   name: DEFAULT_PRODUCT_OPTION_NAME,
-  options: [] as {
-    value: string;
-    size: string;
-    qty: number;
-    price: number | null;
-  }[],
-  groups: [] as ReturnType<typeof toApiPayload>["groups"],
+  options: [],
+  groups: [],
 };
+
+function toApiPayload(config: ProductSizeConfig) {
+  return toPublicSizeConfigPayload(config);
+}
 
 export async function GET(request: NextRequest) {
   try {

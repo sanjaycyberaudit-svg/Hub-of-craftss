@@ -206,29 +206,18 @@ describe("pincode-lookup helpers", () => {
     expect(result?.areas).toContain("Kumaraswamy Layout S.O");
   });
 
-  it("skips R2 when India Post succeeds", async () => {
-    const r2 = jest.fn(async () => {
-      throw new Error("R2 should not be called");
+  it("skips India Post when R2 succeeds (default primary)", async () => {
+    const indiaPost = jest.fn(async () => {
+      throw new Error("India Post should not be called");
     });
-    const result = await resolvePincode("600001", {
-      lookupIndiaPost: async () =>
-        parseIndiaPostPincodeResponse("600001", [
-          {
-            Status: "Success",
-            PostOffice: [
-              {
-                Name: "Chennai GPO",
-                District: "Chennai",
-                State: "Tamil Nadu",
-              },
-            ],
-          },
-        ]),
-      lookupR2: r2,
+    const result = await resolvePincode("560111", {
+      lookupIndiaPost: indiaPost,
+      lookupR2: async (pin) =>
+        lookupPincodeInDirectoryMap(pin, getLocalPincodeOverrides()),
     });
 
-    expect(result?.state).toBe("Tamil Nadu");
-    expect(r2).not.toHaveBeenCalled();
+    expect(result?.state).toBe("Karnataka");
+    expect(indiaPost).not.toHaveBeenCalled();
   });
 
   it("lets overrides win over a conflicting R2 shard inject", async () => {
@@ -245,15 +234,26 @@ describe("pincode-lookup helpers", () => {
     expect(result?.areas[0]).toBe("Kumaraswamy Layout S.O");
   });
 
-  it("tries R2 first when primary is r2", async () => {
-    const indiaPost = jest.fn(async () => null);
-    const result = await resolvePincode("560111", {
-      primary: "r2",
-      lookupIndiaPost: indiaPost,
-      lookupR2: async (pin) =>
-        lookupPincodeInDirectoryMap(pin, getLocalPincodeOverrides()),
+  it("falls back to India Post when primary is india-post and R2 misses", async () => {
+    const r2 = jest.fn(async () => null);
+    const result = await resolvePincode("600001", {
+      primary: "india-post",
+      lookupR2: r2,
+      lookupIndiaPost: async () =>
+        parseIndiaPostPincodeResponse("600001", [
+          {
+            Status: "Success",
+            PostOffice: [
+              {
+                Name: "Chennai GPO",
+                District: "Chennai",
+                State: "Tamil Nadu",
+              },
+            ],
+          },
+        ]),
     });
-    expect(result?.state).toBe("Karnataka");
-    expect(indiaPost).not.toHaveBeenCalled();
+    expect(result?.state).toBe("Tamil Nadu");
+    expect(r2).not.toHaveBeenCalled();
   });
 });

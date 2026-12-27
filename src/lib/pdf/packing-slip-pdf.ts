@@ -82,8 +82,8 @@ function absoluteImageUrl(url: string): string {
   return `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
-function nextImageProxyUrl(url: string): string {
-  return `${window.location.origin}/_next/image?url=${encodeURIComponent(url)}&w=128&q=80`;
+function adminPdfImageProxyUrl(url: string): string {
+  return `/api/admin/pdf-image?src=${encodeURIComponent(url)}`;
 }
 
 async function blobToSquareJpeg(blob: Blob): Promise<string | null> {
@@ -113,9 +113,12 @@ async function blobToSquareJpeg(blob: Blob): Promise<string | null> {
   }
 }
 
-async function fetchImageAsJpeg(url: string): Promise<string | null> {
+async function fetchImageAsJpeg(
+  url: string,
+  credentials: RequestCredentials,
+): Promise<string | null> {
   try {
-    const response = await fetch(url, { mode: "cors", credentials: "omit" });
+    const response = await fetch(url, { mode: "cors", credentials });
     if (!response.ok) return null;
     const blob = await response.blob();
     const type = blob.type || "";
@@ -136,12 +139,19 @@ async function imageUrlToJpegDataUrl(url: string): Promise<string | null> {
   if (typeof window === "undefined" || !url) return null;
   if (url === FALLBACK_IMAGE || url.toLowerCase().endsWith(".svg")) return null;
   const abs = absoluteImageUrl(url);
-  const direct = await fetchImageAsJpeg(abs);
-  if (direct) return direct;
-  if (abs.startsWith("http")) {
-    return fetchImageAsJpeg(nextImageProxyUrl(abs));
+  // Same-origin admin proxy: CSP connect-src blocks browser fetch of *.r2.dev
+  // and /_next/image is not safe on the Cloudflare Worker.
+  if (abs.startsWith("http://") || abs.startsWith("https://")) {
+    const proxied = await fetchImageAsJpeg(
+      adminPdfImageProxyUrl(abs),
+      "same-origin",
+    );
+    if (proxied) return proxied;
   }
-  return null;
+  return fetchImageAsJpeg(
+    abs,
+    abs.startsWith(window.location.origin) ? "same-origin" : "omit",
+  );
 }
 
 async function loadItemImages(

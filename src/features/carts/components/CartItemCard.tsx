@@ -2,7 +2,7 @@
 import { DocumentType } from "@/gql";
 import { CartItemCardFragment } from "../fragments/CartItemCardFragment";
 
-import Image from "next/image";
+import { StorefrontImage } from "@/components/media/StorefrontImage";
 import React from "react";
 
 import QuantityInput from "../../../components/layouts/QuantityInput";
@@ -17,7 +17,8 @@ import {
 
 import { ProductPriceDisplay } from "@/features/products/components/ProductPriceDisplay";
 import { formatProductPackLabel } from "@/lib/products/pack";
-import { cn, getStorefrontImageProps, keytoUrl } from "@/lib/utils";
+import { isProductOutOfStock } from "@/lib/products/stock";
+import { cn, keytoUrl } from "@/lib/utils";
 import { UseQueryExecute } from "@urql/next";
 import Link from "next/link";
 import { Icons } from "../../../components/layouts/icons";
@@ -28,7 +29,7 @@ export { CartItemCardFragment };
 type OptionGroupSelect = {
   id: string;
   name: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
 };
 
 type CartItemCardProps = React.ComponentProps<typeof Card> & {
@@ -45,7 +46,7 @@ type CartItemCardProps = React.ComponentProps<typeof Card> & {
   selections?: Record<string, string>;
   sizeRequired?: boolean;
   optionName?: string;
-  sizeOptions?: { value: string; label: string }[];
+  sizeOptions?: { value: string; label: string; disabled?: boolean }[];
   optionGroups?: OptionGroupSelect[];
   onSizeChange?: (size: string) => void;
   onSelectionsChange?: (selections: Record<string, string>) => void;
@@ -102,13 +103,13 @@ function CartItemCard({
       {...props}
     >
       <CardContent className="relative shrink-0 overflow-hidden p-0">
-        <Image
+        <StorefrontImage
           src={imageSrc}
           alt={product.featuredImage.alt}
           width={150}
           height={150}
+          optimizeWidth={200}
           className="aspect-square h-[72px] w-[72px] rounded-md object-cover md:h-[120px] md:w-[120px]"
-          {...getStorefrontImageProps(imageSrc)}
         />
       </CardContent>
 
@@ -120,6 +121,9 @@ function CartItemCard({
         </CardTitle>
         {packLabel ? (
           <p className="text-xs text-muted-foreground">{packLabel}</p>
+        ) : null}
+        {groups.length === 0 && isProductOutOfStock(product.stock) ? (
+          <p className="text-xs font-medium text-destructive">Out of stock</p>
         ) : null}
         {groups.length > 0 ? (
           <div className="mt-1 space-y-2">
@@ -157,6 +161,7 @@ function CartItemCard({
                       <option
                         key={`${group.id}-${option.value}-${option.label}`}
                         value={option.value}
+                        disabled={option.disabled}
                       >
                         {option.label}
                       </option>

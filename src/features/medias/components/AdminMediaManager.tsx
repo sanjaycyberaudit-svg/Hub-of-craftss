@@ -18,7 +18,8 @@ import {
   fetchWithTimeout,
 } from "@/lib/network/fetchWithTimeout";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
-import { cn, keytoUrl } from "@/lib/utils";
+import { CDN_PRESETS, cdnImageUrl } from "@/lib/media/cdn-image";
+import { cn, getStorefrontImageProps } from "@/lib/utils";
 
 type MediaSection = "banner" | "product";
 
@@ -539,6 +540,7 @@ export function AdminMediaManager() {
             ) : null}
             {sectionItems.map((item) => {
               const selected = selectedIds.includes(item.id);
+              const thumbSrc = cdnImageUrl(item.key, CDN_PRESETS.thumb);
               return (
                 <button
                   key={item.id}
@@ -566,11 +568,12 @@ export function AdminMediaManager() {
                   }}
                 >
                   <Image
-                    src={keytoUrl(item.key)}
+                    src={thumbSrc}
                     alt={item.alt || "media"}
                     width={120}
                     height={120}
                     className="h-[120px] w-full object-cover"
+                    {...getStorefrontImageProps(thumbSrc)}
                   />
                   <div className="space-y-0.5 bg-background/95 p-1.5 text-[10px]">
                     <p className="truncate font-medium">

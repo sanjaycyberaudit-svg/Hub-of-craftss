@@ -1,4 +1,5 @@
 import {
+  isCanceledOrderStatus,
   isPaidPaymentStatus,
   normalizeOrderStatus,
 } from "@/lib/orders/paymentStatus";
@@ -21,6 +22,7 @@ export type CustomerOrderHeadline = {
  */
 export function resolveCustomerOrderHeadline(
   paymentStatus: string | null | undefined,
+  orderStatus?: string | null | undefined,
 ): CustomerOrderHeadline {
   if (isPaidPaymentStatus(paymentStatus)) {
     return {
@@ -33,7 +35,12 @@ export function resolveCustomerOrderHeadline(
   }
 
   const normalized = normalizeOrderStatus(paymentStatus);
-  if (normalized === "failed" || normalized === "cancelled") {
+  if (
+    normalized === "failed" ||
+    normalized === "cancelled" ||
+    normalized === "canceled" ||
+    isCanceledOrderStatus(orderStatus)
+  ) {
     return {
       title: "Payment not completed",
       description:

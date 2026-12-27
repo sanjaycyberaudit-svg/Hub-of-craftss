@@ -72,4 +72,14 @@ describe("buildCanonicalRedirectUrl", () => {
       ),
     ).toBeNull();
   });
+
+  it("does not redirect the parallel Cloudflare probe host", () => {
+    expect(
+      buildCanonicalRedirectUrl(
+        "https://cf.hubsofcraftss.com/shop",
+        "cf.hubsofcraftss.com",
+        CANONICAL,
+      ),
+    ).toBeNull();
+  });
 });

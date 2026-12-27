@@ -25,3 +25,13 @@ export function formatCartGstLabel(params: {
       : String(rounded);
   return `GST (${display}%)`;
 }
+
+/** Show a separate GST line on cart/checkout when GST applies. */
+export function shouldShowCartGstRow(params: {
+  gstEnabled: boolean;
+  gstAmount: number;
+}): boolean {
+  if (!params.gstEnabled) return false;
+  const amount = Number(params.gstAmount);
+  return Number.isFinite(amount) && amount > 0;
+}

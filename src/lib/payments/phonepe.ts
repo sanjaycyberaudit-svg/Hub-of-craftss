@@ -106,7 +106,9 @@ async function getPhonePeAccessToken(): Promise<string> {
     timeoutMs: PHONEPE_HTTP_TIMEOUT_MS,
   });
 
-  const data = (await res.json().catch(() => null)) as PhonePeTokenResponse | null;
+  const data = (await res
+    .json()
+    .catch(() => null)) as PhonePeTokenResponse | null;
   const token = String(data?.access_token ?? "").trim();
   if (!res.ok || !token) {
     const reason = String(data?.message || data?.code || `HTTP_${res.status}`);
@@ -144,8 +146,12 @@ export async function createPhonePePayment(params: CreatePhonePePaymentParams) {
     expireAfter: 1200,
     metaInfo: {
       udf1: params.orderId,
-      udf2: normalizeIndianMobile(params.customerMobile).slice(0, 50) || undefined,
-      udf3: String(params.customerEmail ?? "").trim().slice(0, 50) || undefined,
+      udf2:
+        normalizeIndianMobile(params.customerMobile).slice(0, 50) || undefined,
+      udf3:
+        String(params.customerEmail ?? "")
+          .trim()
+          .slice(0, 50) || undefined,
     },
     paymentFlow: {
       type: "PG_CHECKOUT",
@@ -166,7 +172,9 @@ export async function createPhonePePayment(params: CreatePhonePePaymentParams) {
     timeoutMs: PHONEPE_HTTP_TIMEOUT_MS,
   });
 
-  const data = (await res.json().catch(() => null)) as PhonePePayResponse | null;
+  const data = (await res
+    .json()
+    .catch(() => null)) as PhonePePayResponse | null;
   const checkoutUrl = String(data?.redirectUrl ?? "").trim();
   if (!res.ok || !checkoutUrl) {
     const reason = String(data?.message || data?.code || `HTTP_${res.status}`);
@@ -185,7 +193,7 @@ export async function fetchPhonePePaymentStatus(merchantOrderId: string) {
   if (!config) throw new Error("PhonePe config is not enabled");
 
   const token = await getPhonePeAccessToken();
-  const statusUrl = `${phonePeStatusBaseUrl(config.environment)}/${encodeURIComponent(merchantOrderId)}/status?details=false`;
+  const statusUrl = `${phonePeStatusBaseUrl(config.environment)}/${encodeURIComponent(merchantOrderId)}/status?details=true`;
 
   const res = await fetchWithTimeout(statusUrl, {
     method: "GET",
@@ -206,15 +214,20 @@ export async function fetchPhonePePaymentStatus(merchantOrderId: string) {
     throw new Error(`PhonePe status check failed: ${reason}`);
   }
 
-  const latest = data.paymentDetails?.[0];
+  // With details=true the order lists every attempt. When the order is
+  // COMPLETED, record the attempt that actually succeeded (its transaction id /
+  // UTR is what support needs), not simply the first one tried.
+  const attempts = data.paymentDetails ?? [];
+  const latest =
+    (data.state === "COMPLETED"
+      ? attempts.find((attempt) => attempt.state === "COMPLETED")
+      : undefined) ?? attempts[0];
   return {
     state: data.state,
     amount: data.amount,
     transactionId: latest?.transactionId ?? data.orderId ?? null,
     responseCode: data.code ?? null,
-    paymentInstrument: latest
-      ? { type: latest.paymentMode ?? null }
-      : null,
+    paymentInstrument: latest ? { type: latest.paymentMode ?? null } : null,
   };
 }
 

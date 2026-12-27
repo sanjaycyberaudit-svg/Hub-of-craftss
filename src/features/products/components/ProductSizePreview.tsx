@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { fetchWithTimeout } from "@/lib/network/fetchWithTimeout";
-import { DEFAULT_PRODUCT_OPTION_NAME } from "@/lib/products/sizeConfig-shared";
+import {
+  DEFAULT_PRODUCT_OPTION_NAME,
+  formatStorefrontOptionLabel,
+  isOptionInStock,
+} from "@/lib/products/sizeConfig-shared";
 
 type SizeOption = {
   value?: string;
@@ -20,16 +24,6 @@ type SizeConfigResponse = {
     options: SizeOption[];
   }>;
 };
-
-function formatSizeLabel(option: SizeOption) {
-  const size = String(option.value ?? option.size ?? "")
-    .trim()
-    .toUpperCase();
-  const qty = Number(option.qty ?? 0);
-  if (!size) return `${qty}`;
-  if (/^[A-Z]+$/.test(size)) return `${size} : ${qty}`;
-  return size;
-}
 
 export default function ProductSizePreview({
   productId,
@@ -63,36 +57,54 @@ export default function ProductSizePreview({
   const optionName =
     String(data?.name ?? "").trim() || DEFAULT_PRODUCT_OPTION_NAME;
 
-  const labels = useMemo(() => {
+  const pills = useMemo(() => {
     if (!data?.enabled) return [];
     const groups =
       Array.isArray(data.groups) && data.groups.length > 0
         ? data.groups
         : [{ name: data.name, options: data.options ?? [] }];
     return groups.flatMap((group) =>
-      (group.options ?? [])
-        .filter((option) => Number(option.qty ?? 0) > 0)
-        .map((option) => {
-          const label = formatSizeLabel(option);
-          return groups.length > 1
+      (group.options ?? []).map((option) => {
+        const label = formatStorefrontOptionLabel(option);
+        const text =
+          groups.length > 1
             ? `${String(group.name ?? optionName).trim() || optionName}: ${label}`
             : label;
-        }),
+        return {
+          key: text,
+          text,
+          outOfStock: !isOptionInStock(option),
+        };
+      }),
     );
   }, [data, optionName]);
 
-  if (labels.length === 0) return null;
+  if (pills.length === 0) return null;
+
+  const allOutOfStock = pills.every((pill) => pill.outOfStock);
 
   return (
-    <div
-      className="craft-size-pills"
-      aria-label={`${optionName}: ${labels.join(", ")}`}
-    >
-      {labels.map((label) => (
-        <span key={label} className="craft-size-pill">
-          {label}
-        </span>
-      ))}
+    <div className="space-y-1">
+      {allOutOfStock ? (
+        <p className="text-xs font-medium text-destructive">Out of stock</p>
+      ) : null}
+      <div
+        className="craft-size-pills"
+        aria-label={`${optionName}: ${pills.map((pill) => pill.text).join(", ")}`}
+      >
+        {pills.map((pill) => (
+          <span
+            key={pill.key}
+            className={
+              pill.outOfStock
+                ? "craft-size-pill craft-size-pill--oos"
+                : "craft-size-pill"
+            }
+          >
+            {pill.text}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

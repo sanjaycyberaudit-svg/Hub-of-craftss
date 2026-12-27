@@ -4,7 +4,11 @@ import { cn, formatPrice } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CourierChargeBreakdown } from "@/lib/courier/calculate";
-import { shouldShowCartDiscountRows } from "@/features/carts/lib/cart-order-summary-display";
+import {
+  formatCartGstLabel,
+  shouldShowCartDiscountRows,
+  shouldShowCartGstRow,
+} from "@/features/carts/lib/cart-order-summary-display";
 
 export type CartOrderSummaryFieldsProps = {
   productCount: number;
@@ -52,12 +56,17 @@ export function CartOrderSummaryFields({
   discountAmount,
   discountedSubtotal,
   courierBreakdown,
+  gstEnabled,
+  gstPercentage,
+  gstAmount,
   totalAmount,
 }: CartOrderSummaryFieldsProps) {
   const showDiscountRows = shouldShowCartDiscountRows({
     discountAmount,
     promoPercentage,
   });
+  const showGstRow = shouldShowCartGstRow({ gstEnabled, gstAmount });
+  const subtotalLabel = showGstRow ? "Subtotal (excl. GST)" : "Subtotal";
 
   return (
     <>
@@ -154,7 +163,7 @@ export function CartOrderSummaryFields({
       {pricingReady ? (
         <div className="space-y-2 text-sm">
           <div className="flex items-center justify-between">
-            <span>Subtotal</span>
+            <span>{subtotalLabel}</span>
             <span>{formatPrice(subtotal)}</span>
           </div>
           {showDiscountRows ? (
@@ -182,6 +191,12 @@ export function CartOrderSummaryFields({
                     ? formatPrice(courierBreakdown.charge)
                     : formatPrice(0)}
               </span>
+            </div>
+          ) : null}
+          {showGstRow ? (
+            <div className="flex items-center justify-between">
+              <span>{formatCartGstLabel({ gstEnabled, gstPercentage })}</span>
+              <span>{formatPrice(gstAmount)}</span>
             </div>
           ) : null}
           <div className="flex items-center justify-between border-t pt-2 font-semibold">

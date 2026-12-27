@@ -2,7 +2,8 @@
 import { Spinner } from "@/components/ui/spinner";
 import { DocumentType, gql } from "@/gql";
 import { uploadFileIdentityKey } from "@/lib/admin/client-image-upload";
-import { cn, keytoUrl } from "@/lib/utils";
+import { CDN_PRESETS, cdnImageUrl } from "@/lib/media/cdn-image";
+import { cn, getStorefrontImageProps } from "@/lib/utils";
 import { FileWithPreview } from "@/types";
 import Image from "next/image";
 import { ReactNode } from "react";
@@ -58,29 +59,33 @@ function ImagesGrid({
         </div>
       ))}
 
-      {medias.map(({ node: media }) => (
-        <button
-          key={media.id}
-          type="button"
-          className={cn(
-            "object-center group relative h-[120px] w-[120px]",
-            (defaultImageId === media.id ||
-              selectedImageIds.includes(media.id)) &&
-              "ring-offset-2 ring-2",
-          )}
-          onClick={() => onClickHandler?.(media.id)}
-        >
-          <Image
-            src={keytoUrl(media.key)}
-            alt={media.alt}
-            width={120}
-            height={120}
+      {medias.map(({ node: media }) => {
+        const thumbSrc = cdnImageUrl(media.key, CDN_PRESETS.thumb);
+        return (
+          <button
+            key={media.id}
+            type="button"
             className={cn(
-              "group-hover:opacity-30 transition-all duration-300 h-[120px] w-[120px] object-cover",
+              "object-center group relative h-[120px] w-[120px]",
+              (defaultImageId === media.id ||
+                selectedImageIds.includes(media.id)) &&
+                "ring-offset-2 ring-2",
             )}
-          />
-        </button>
-      ))}
+            onClick={() => onClickHandler?.(media.id)}
+          >
+            <Image
+              src={thumbSrc}
+              alt={media.alt}
+              width={120}
+              height={120}
+              className={cn(
+                "group-hover:opacity-30 transition-all duration-300 h-[120px] w-[120px] object-cover",
+              )}
+              {...getStorefrontImageProps(thumbSrc)}
+            />
+          </button>
+        );
+      })}
     </div>
   );
 }

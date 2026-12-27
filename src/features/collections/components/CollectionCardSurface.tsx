@@ -1,6 +1,6 @@
-import Image from "next/image";
+import { StorefrontImage } from "@/components/media/StorefrontImage";
 import { ArrowUpRight } from "lucide-react";
-import { cn, getStorefrontImageProps } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { viewTransitionStyle } from "@/lib/view-transitions";
 
 type CollectionCardSurfaceProps = {
@@ -36,20 +36,22 @@ export function CollectionCardSurface({
         className,
       )}
     >
-      <Image
+      <StorefrontImage
         src={imageSrc}
         alt={imageAlt}
         fill
         priority={priority}
+        fetchPriority="auto"
+        decoding={priority ? "sync" : "async"}
         loading={priority ? undefined : "lazy"}
         sizes={sizes}
+        optimizeWidth={400}
         className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.05]"
         style={
           viewTransitionName
             ? viewTransitionStyle(viewTransitionName)
             : undefined
         }
-        {...getStorefrontImageProps(imageSrc)}
       />
 
       <div

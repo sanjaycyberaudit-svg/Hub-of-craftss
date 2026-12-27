@@ -5,12 +5,15 @@ export {
   selectWelcomeOfferCode as getWelcomeOfferCode,
 } from "@/lib/offers/welcome-code";
 
+/** Session-only: hide for this browser tab session; show again next visit. */
 const DISMISSED_KEY = "hoc:welcome-offer-dismissed";
+/** Legacy permanent dismiss — cleared so old installs follow session rules. */
+const LEGACY_DISMISSED_KEY = "hoc:welcome-offer-dismissed";
 const CLAIMED_KEY = "hoc:welcome-offer-claimed";
 const GIFT_DISMISSED_KEY = "hoc:welcome-gift-dismissed";
 export const WELCOME_OFFER_CLOSED_EVENT = "hoc:welcome-offer-closed";
 
-function readStorage(key: string): string | null {
+function readLocal(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -18,7 +21,7 @@ function readStorage(key: string): string | null {
   }
 }
 
-function writeStorage(key: string, value: string) {
+function writeLocal(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
@@ -26,7 +29,7 @@ function writeStorage(key: string, value: string) {
   }
 }
 
-function removeStorage(key: string) {
+function removeLocal(key: string) {
   try {
     window.localStorage.removeItem(key);
   } catch {
@@ -34,33 +37,52 @@ function removeStorage(key: string) {
   }
 }
 
+function readSession(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(key: string, value: string) {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Ignore storage failures (private mode / blocked cookies).
+  }
+}
+
 export function isWelcomeOfferDismissed(code: string): boolean {
-  return readStorage(DISMISSED_KEY) === code;
+  // Drop permanent dismiss from older builds (industry: once per session).
+  removeLocal(LEGACY_DISMISSED_KEY);
+  return readSession(DISMISSED_KEY) === code;
 }
 
 export function markWelcomeOfferDismissed(code: string) {
-  writeStorage(DISMISSED_KEY, code);
+  removeLocal(LEGACY_DISMISSED_KEY);
+  writeSession(DISMISSED_KEY, code);
 }
 
 export function loadClaimedOfferCode(): string | null {
-  const value = readStorage(CLAIMED_KEY);
+  const value = readLocal(CLAIMED_KEY);
   return value ? value.trim().toUpperCase() : null;
 }
 
 export function saveClaimedOfferCode(code: string) {
-  writeStorage(CLAIMED_KEY, code.trim().toUpperCase());
+  writeLocal(CLAIMED_KEY, code.trim().toUpperCase());
 }
 
 export function clearClaimedOfferCode() {
-  removeStorage(CLAIMED_KEY);
+  removeLocal(CLAIMED_KEY);
 }
 
 export function isWelcomeGiftDismissed(): boolean {
-  return readStorage(GIFT_DISMISSED_KEY) === "1";
+  return readLocal(GIFT_DISMISSED_KEY) === "1";
 }
 
 export function markWelcomeGiftDismissed() {
-  writeStorage(GIFT_DISMISSED_KEY, "1");
+  writeLocal(GIFT_DISMISSED_KEY, "1");
 }
 
 export function notifyWelcomeOfferClosed() {

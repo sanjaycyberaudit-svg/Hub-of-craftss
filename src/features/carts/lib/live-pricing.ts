@@ -6,6 +6,9 @@ import {
   toProductDiscountFields,
 } from "@/lib/products/pricing";
 import {
+  getVisibleGroupOptions,
+  getVisibleOptionGroups,
+  isOptionInStock,
   normalizeProductSizeConfig,
   type OptionSelections,
   type ProductSizeConfig,
@@ -58,4 +61,27 @@ export function toSizeConfigFromCartPayload(
   payload: unknown,
 ): ProductSizeConfig {
   return normalizeProductSizeConfig(payload ?? {});
+}
+
+export function toCartOptionSelectGroups(sizeConfig: ProductSizeConfig) {
+  return getVisibleOptionGroups(sizeConfig)
+    .map((group) => ({
+      id: group.id,
+      name: group.name,
+      options: getVisibleGroupOptions(group)
+        .map((option) => {
+          const normalized = String(option.value ?? option.size ?? "")
+            .trim()
+            .toUpperCase();
+          const inStock = isOptionInStock(option);
+          const baseLabel = normalized || `${option.qty}`;
+          return {
+            value: normalized,
+            label: inStock ? baseLabel : `${baseLabel} · Out of stock`,
+            disabled: !inStock,
+          };
+        })
+        .filter((option) => option.value.length > 0),
+    }))
+    .filter((group) => group.options.length > 0);
 }

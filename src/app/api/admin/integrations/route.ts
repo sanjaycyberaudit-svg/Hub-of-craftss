@@ -109,6 +109,7 @@ const courierChargesPayloadSchema = z.object({
   freeShippingMin: z.number().int().min(0).max(999999),
   gstEnabled: z.boolean(),
   gstPercentage: z.number().min(0).max(50),
+  gstInclusiveStorefrontPrices: z.boolean(),
   calculationMode: z.enum(["quantity", "weight"]),
   weightSlabs: z
     .array(
@@ -144,6 +145,7 @@ const welcomeOfferSchema = z
       .transform((value) => value.toUpperCase().replace(/\s+/g, "")),
     percentage: z.number().int().min(1).max(90),
     enabled: z.boolean(),
+    popupTheme: z.enum(["classic", "christmas"]).default("classic"),
   })
   .superRefine((value, ctx) => {
     if (value.enabled && value.code.length < 3) {
@@ -480,6 +482,9 @@ export async function POST(request: NextRequest) {
         freeShippingMin: Number(incomingValue.freeShippingMin ?? 999),
         gstEnabled: Boolean(incomingValue.gstEnabled ?? true),
         gstPercentage: Number(incomingValue.gstPercentage ?? 5),
+        gstInclusiveStorefrontPrices: Boolean(
+          incomingValue.gstInclusiveStorefrontPrices ?? false,
+        ),
         ...parseCourierWeightSettings(incomingValue),
       });
       if (!courierChargesParsed.success) {

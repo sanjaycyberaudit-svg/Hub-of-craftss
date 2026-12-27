@@ -1,5 +1,5 @@
-import Image from "next/image";
-import { cn, getStorefrontImageProps, keytoUrl } from "@/lib/utils";
+import { StorefrontImage } from "@/components/media/StorefrontImage";
+import { cn, keytoUrl } from "@/lib/utils";
 import {
   productThumbnailFrameClass,
   productThumbnailImageClass,
@@ -30,15 +30,15 @@ export function ProductThumbnail({
 
   return (
     <div className={cn(productThumbnailFrameClass, frameClassName)}>
-      <Image
+      <StorefrontImage
         src={imageSrc}
         alt={alt}
         fill
         sizes={productThumbnailSizes}
+        optimizeWidth={400}
         className={cn(productThumbnailImageClass, imageClassName)}
         priority={priority}
         loading={priority ? undefined : "lazy"}
-        {...getStorefrontImageProps(imageSrc)}
       />
     </div>
   );

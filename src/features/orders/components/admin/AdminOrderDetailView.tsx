@@ -59,6 +59,7 @@ type OrderItemView = {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  purchasedOption: string | null;
 };
 
 type Props = {
@@ -309,12 +310,14 @@ export function AdminOrderDetailView({
           shippingAddress: order.shippingAddress,
           lines: items.map((item) => ({
             id: item.id,
+            productId: item.productId,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             productName: item.productName,
             productCode: item.productCode,
             imageUrl: item.imageUrl,
             imageAlt: item.imageAlt,
+            purchasedOption: item.purchasedOption,
           })),
         }),
       );

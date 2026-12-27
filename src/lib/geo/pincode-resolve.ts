@@ -82,7 +82,7 @@ export async function lookupPincodeFromR2(
 }
 
 export type ResolvePincodeOptions = {
-  /** Phase 2: try R2 before India Post. Default false (API primary). */
+  /** Default R2 (offline directory). Set "india-post" to prefer the live API. */
   primary?: "india-post" | "r2";
   fetchImpl?: typeof fetch;
   indiaPostTimeoutMs?: number;
@@ -92,8 +92,9 @@ export type ResolvePincodeOptions = {
 };
 
 /**
- * Production Phase 1: India Post → R2/local seed.
- * Set primary "r2" (or PINCODE_LOOKUP_PRIMARY=r2) to flip order later.
+ * Production: R2 shard/overrides → India Post.
+ * India Post TLS has been unreliable; R2 is the durable source.
+ * Override with PINCODE_LOOKUP_PRIMARY=india-post to flip order.
  */
 export async function resolvePincode(
   pin: string,
@@ -104,7 +105,7 @@ export async function resolvePincode(
 
   const envPrimary = process.env.PINCODE_LOOKUP_PRIMARY?.trim().toLowerCase();
   const primary =
-    options.primary ?? (envPrimary === "r2" ? "r2" : "india-post");
+    options.primary ?? (envPrimary === "india-post" ? "india-post" : "r2");
 
   const lookupIndiaPost =
     options.lookupIndiaPost ??
@@ -114,11 +115,11 @@ export async function resolvePincode(
       }));
   const lookupR2 = options.lookupR2 ?? lookupPincodeFromR2;
 
-  if (primary === "r2") {
-    return (await lookupR2(normalized)) ?? (await lookupIndiaPost(normalized));
+  if (primary === "india-post") {
+    return (await lookupIndiaPost(normalized)) ?? (await lookupR2(normalized));
   }
 
-  return (await lookupIndiaPost(normalized)) ?? (await lookupR2(normalized));
+  return (await lookupR2(normalized)) ?? (await lookupIndiaPost(normalized));
 }
 
 export class PincodeNotFoundError extends Error {

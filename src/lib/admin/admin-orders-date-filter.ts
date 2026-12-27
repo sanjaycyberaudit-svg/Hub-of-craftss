@@ -205,9 +205,9 @@ export function resolveAdminOrdersDateFilters(
   }
 }
 
-/** Default: today (IST) — never load full history on open. */
+/** Default when callers need a static seed — prefer createThisMonthDateFilters(). */
 export const DEFAULT_ADMIN_ORDERS_DATE_FILTERS: AdminOrdersDateFilterState =
-  createTodayDateFilters();
+  createThisMonthDateFilters();
 
 export function validateAdminOrdersDateFilters(
   filters: AdminOrdersDateFilterState,

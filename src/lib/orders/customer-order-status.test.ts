@@ -29,4 +29,11 @@ describe("resolveCustomerOrderHeadline", () => {
     expect(headline.clearGuestCart).toBe(false);
     expect(headline.showFulfillmentSteps).toBe(false);
   });
+
+  it("uses failed copy when an unpaid order is already canceled", () => {
+    const headline = resolveCustomerOrderHeadline("unpaid", "canceled");
+    expect(headline.title).toBe("Payment not completed");
+    expect(headline.tone).toBe("failed");
+    expect(headline.clearGuestCart).toBe(false);
+  });
 });

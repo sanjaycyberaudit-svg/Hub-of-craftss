@@ -4,7 +4,7 @@ import {
   resolveVeloApiKey,
   touchVeloApiKeyUsage,
 } from "@/lib/integrations/velo";
-import { and, asc, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 const DEFAULT_LIMIT = 50;
@@ -77,13 +77,13 @@ export async function GET(request: NextRequest) {
     createdAfterDate = parsed;
   }
 
-  // Include all valid payment statuses in schema, exclude cancelled orders.
+  // Include all valid payment statuses in schema, exclude canceled orders.
   const paymentFilter = inArray(orders.payment_status, [
     "paid",
     "unpaid",
     "no_payment_required",
   ]);
-  const activeOrderFilter = ne(orders.order_status, "cancelled");
+  const activeOrderFilter = sql`lower(trim(coalesce(${orders.order_status}, ''))) not in ('cancelled', 'canceled')`;
 
   const whereClause = createdAfterDate
     ? and(

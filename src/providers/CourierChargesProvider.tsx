@@ -14,6 +14,7 @@ const defaultConfig: CourierChargesConfig = {
   freeShippingMin: 999,
   gstEnabled: true,
   gstPercentage: 5,
+  gstInclusiveStorefrontPrices: false,
 };
 
 const CourierChargesContext =

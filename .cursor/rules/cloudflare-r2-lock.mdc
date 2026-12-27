@@ -1,0 +1,29 @@
+---
+description: Lock HOC Cloudflare R2, Workers, DNS, and secrets — no cross-project or casual account changes.
+alwaysApply: true
+---
+
+# Cloudflare / R2 lock (Hub of craftss)
+
+Read `project.identity.json` first. Only account `542992b23690c0c07bb23e5fecffa6ec` (`shaarunew01@gmail.com`).
+
+## Never without an explicit user request in this chat
+
+- Disable / cancel / “remove” **R2 subscription** or public bucket access
+- Delete or empty R2 buckets `hubofcraftss-cdn`, `hubofcraftss-next-cache`
+- Delete or overwrite Workers `hub-of-craftss`, `hub-of-craftss-media`, `hub-shop-edge`, `hub-catalog`
+- Change custom domains / routes for `hubsofcraftss.com`, `www`, `cf.`, `media.`
+- Replace Worker secrets with another project’s Supabase/CDN/DB values
+- Point Hyperdrive `hub-supabase` at a non-HOC Postgres tenant
+
+## Cross-project isolation
+
+- Forbidden accounts/hosts in `project.identity.json` → `forbidden` must never be used here.
+- Do not copy THRY/textile wrangler account IDs, R2 buckets, or media proxy URLs into this repo.
+- Do not “share” this account’s R2 with another shop by renaming buckets or changing CORS to their origins alone.
+
+## When images fail
+
+1. Probe `media.hubsofcraftss.com/health` and a `/cdn/...` URL.
+2. If API returns R2 `10042` / “enable R2 through Dashboard”, tell the user to re-add **R2 subscription** under Storage → R2. Do **not** recreate buckets or wipe objects first.
+3. After R2 is entitled again, verify one product image URL returns `200` before declaring fixed.

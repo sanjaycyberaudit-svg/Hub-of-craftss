@@ -79,7 +79,8 @@ export function AdminOrdersDateFilterModal({
     };
   }, [open, applying, onClose]);
 
-  const selectedPreset = resolveAdminOrdersDateFilters(initialFilters).datePreset;
+  const selectedPreset =
+    resolveAdminOrdersDateFilters(initialFilters).datePreset;
 
   const handlePreset = (preset: Exclude<AdminOrdersDatePreset, "range">) => {
     if (applying) return;

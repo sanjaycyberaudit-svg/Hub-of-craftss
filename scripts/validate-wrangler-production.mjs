@@ -66,6 +66,21 @@ if (
   );
 }
 
+const kvBindings = new Map(
+  (config.kv_namespaces || []).map((ns) => [ns.binding, ns.id]),
+);
+const expectedKvBinding =
+  identity.cloudflare.kv?.storefrontCacheBinding ?? "STOREFRONT_CACHE";
+const expectedKvId = identity.cloudflare.kv?.storefrontCacheId;
+if (!kvBindings.has(expectedKvBinding)) {
+  fail(`Missing required KV binding: ${expectedKvBinding}`);
+}
+if (expectedKvId && kvBindings.get(expectedKvBinding) !== expectedKvId) {
+  fail(
+    `${expectedKvBinding} must be ${expectedKvId} (project.identity.json)`,
+  );
+}
+
 const doBindings = new Set(
   (config.durable_objects?.bindings || []).map((binding) => binding.name),
 );

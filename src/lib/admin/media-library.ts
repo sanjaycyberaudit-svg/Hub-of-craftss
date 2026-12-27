@@ -16,9 +16,10 @@ import {
   isNotNull,
   notInArray,
 } from "drizzle-orm";
-import { unstable_cache, revalidateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 
 export const ADMIN_MEDIA_PAGE_SIZE = 48;
+/** Legacy constant — admin media pages are no longer Data-Cache'd (see fetchMediaLibraryPage). */
 export const ADMIN_MEDIA_CACHE_SECONDS = 60;
 
 export type MediaSection = "banner" | "product";
@@ -202,16 +203,78 @@ async function loadUsageForMediaIds(
   return usageByMedia;
 }
 
+const EMPTY_USAGE: MediaUsageSummary = {
+  bannerSlideCount: 0,
+  productCount: 0,
+  collectionCount: 0,
+  testimonialCount: 0,
+};
+
 async function loadMediaLibraryPageUncached(params: {
   page: number;
   limit: number;
   section: MediaSection;
+  /** Picker mode: skip usage joins + exact totals (limit+1 pagination). */
+  lite?: boolean;
 }): Promise<MediaLibraryPagePayload> {
   const page = Math.max(1, params.page);
   const limit = Math.min(ADMIN_MEDIA_PAGE_SIZE, Math.max(12, params.limit));
   const offset = (page - 1) * limit;
+  const lite = Boolean(params.lite);
 
   const { bannerIdList, slides } = await loadBannerMeta();
+
+  const sectionFilter =
+    params.section === "banner"
+      ? bannerIdList.length > 0
+        ? inArray(medias.id, bannerIdList)
+        : eq(medias.id, "__none__")
+      : bannerIdList.length > 0
+        ? notInArray(medias.id, bannerIdList)
+        : undefined;
+
+  // Picker: fetch limit+1 to know hasNextPage without COUNT(*) / usage joins.
+  if (lite) {
+    const mediaRows = await db
+      .select({
+        id: medias.id,
+        key: medias.key,
+        alt: medias.alt,
+        createdAt: medias.createdAt,
+      })
+      .from(medias)
+      .where(sectionFilter)
+      .orderBy(desc(medias.createdAt), desc(medias.id))
+      .limit(limit + 1)
+      .offset(offset);
+
+    const hasNextPage = mediaRows.length > limit;
+    const pageRows = hasNextPage ? mediaRows.slice(0, limit) : mediaRows;
+    const loaded = offset + pageRows.length;
+
+    return {
+      medias: pageRows.map((row) => ({
+        ...row,
+        createdAt: row.createdAt ?? "",
+        section: params.section,
+        usage: EMPTY_USAGE,
+      })),
+      pageInfo: {
+        page,
+        limit,
+        // Approximate until a full admin library load; enough for infinite scroll.
+        total: hasNextPage ? loaded + 1 : loaded,
+        totalPages: hasNextPage ? page + 1 : page,
+        hasNextPage,
+      },
+      counts: {
+        total: hasNextPage ? loaded + 1 : loaded,
+        banner: params.section === "banner" ? loaded : 0,
+        product: params.section === "product" ? loaded : 0,
+      },
+    };
+  }
+
   const bannerIds = new Set(bannerIdList);
   const counts = await loadSectionCounts(bannerIdList);
   const sectionTotal =
@@ -230,15 +293,6 @@ async function loadMediaLibraryPageUncached(params: {
       counts,
     };
   }
-
-  const sectionFilter =
-    params.section === "banner"
-      ? bannerIdList.length > 0
-        ? inArray(medias.id, bannerIdList)
-        : eq(medias.id, "__none__")
-      : bannerIdList.length > 0
-        ? notInArray(medias.id, bannerIdList)
-        : undefined;
 
   const mediaRows = await db
     .select({
@@ -285,29 +339,27 @@ async function loadMediaLibraryPageUncached(params: {
 }
 
 /**
- * Cached page payload. Loader opens its own request-scoped DB so Next Data Cache
- * misses never share a TCP client across isolates/requests.
+ * Fresh page payload every request.
+ *
+ * Do not wrap in `unstable_cache` on this Worker: OpenNext R2 incremental cache
+ * uses `bypassTagCacheOnCacheHit`, so `revalidateTag` after upload cannot clear
+ * stale library pages — newly uploaded media stayed invisible for a long time.
+ * Admin product lists already skip Data Cache for the same reason.
  */
 export async function fetchMediaLibraryPage(params: {
   page: number;
   limit: number;
   section: MediaSection;
+  lite?: boolean;
 }): Promise<MediaLibraryPagePayload> {
   const page = Math.max(1, params.page);
   const limit = Math.min(ADMIN_MEDIA_PAGE_SIZE, Math.max(12, params.limit));
   const section = params.section;
+  const lite = Boolean(params.lite);
 
-  const cachedLoader = unstable_cache(
-    () =>
-      withDbAsync(() => loadMediaLibraryPageUncached({ page, limit, section })),
-    ["admin-media-page", section, String(page), String(limit)],
-    {
-      revalidate: ADMIN_MEDIA_CACHE_SECONDS,
-      tags: ["admin-media-library"],
-    },
+  return withDbAsync(() =>
+    loadMediaLibraryPageUncached({ page, limit, section, lite }),
   );
-
-  return cachedLoader();
 }
 
 /** Full usage map for delete validation (batch by media ids). */
@@ -323,6 +375,7 @@ export async function loadMediaUsageForDelete(mediaIds: string[]) {
   };
 }
 
+/** No-op-safe for callers; library pages are no longer Data-Cache'd. */
 export function invalidateAdminMediaCache() {
   try {
     revalidateTag("admin-media-library");

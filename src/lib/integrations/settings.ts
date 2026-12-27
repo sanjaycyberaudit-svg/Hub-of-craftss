@@ -164,8 +164,14 @@ export type OfferCodeItem = {
   percentage: number;
   enabled: boolean;
 };
+
+/** Visual skin for the storefront welcome offer popup. */
+export type WelcomeOfferPopupTheme = "classic" | "christmas";
+
 /** First-order % / code popup (independent of free-gift messages). */
-export type WelcomeOfferConfig = OfferCodeItem;
+export type WelcomeOfferConfig = OfferCodeItem & {
+  popupTheme: WelcomeOfferPopupTheme;
+};
 /** Free-gift ladder popup (independent of the % welcome offer). */
 export type WelcomeGiftConfig = {
   enabled: boolean;
@@ -221,13 +227,19 @@ const DEFAULT_COURIER_CONFIG: Omit<CourierChargesConfig, "enabled"> = {
   freeShippingMin: 999,
   gstEnabled: true,
   gstPercentage: 5,
+  gstInclusiveStorefrontPrices: false,
 };
+function parseWelcomeOfferPopupTheme(raw: unknown): WelcomeOfferPopupTheme {
+  return raw === "christmas" ? "christmas" : "classic";
+}
+
 const DEFAULT_OFFER_CODES_CONFIG: OfferCodesConfig = {
   enabled: true,
   welcomeOffer: {
     code: "",
     percentage: 10,
     enabled: false,
+    popupTheme: "classic",
   },
   welcomeGift: {
     enabled: false,
@@ -354,6 +366,10 @@ export async function resolveCourierChargesConfig(): Promise<CourierChargesConfi
         value.gstPercentage,
         DEFAULT_COURIER_CONFIG.gstPercentage,
       ),
+      gstInclusiveStorefrontPrices: Boolean(
+        value.gstInclusiveStorefrontPrices ??
+          DEFAULT_COURIER_CONFIG.gstInclusiveStorefrontPrices,
+      ),
       ...parseCourierWeightSettings(value),
     };
   } catch (error) {
@@ -406,14 +422,18 @@ function parseOfferCodesValue(
   const legacyWelcomeIndex = hasDedicatedWelcome
     ? -1
     : parsedCodes.findIndex((item) => item.enabled);
-  const welcomeOffer: WelcomeOfferConfig = hasDedicatedWelcome
+  const welcomeRaw = (value.welcomeOffer ?? {}) as Record<string, unknown>;
+  const welcomeBase: OfferCodeItem = hasDedicatedWelcome
     ? parseOfferCodeItem(value.welcomeOffer) ??
       DEFAULT_OFFER_CODES_CONFIG.welcomeOffer
     : legacyWelcomeIndex >= 0
-      ? parsedCodes[legacyWelcomeIndex]
+      ? parsedCodes[legacyWelcomeIndex]!
       : DEFAULT_OFFER_CODES_CONFIG.welcomeOffer;
+  const welcomeOffer: WelcomeOfferConfig = {
+    ...welcomeBase,
+    popupTheme: parseWelcomeOfferPopupTheme(welcomeRaw.popupTheme),
+  };
 
-  const welcomeRaw = (value.welcomeOffer ?? {}) as Record<string, unknown>;
   const hasWelcomeGift = Object.prototype.hasOwnProperty.call(
     value,
     "welcomeGift",
@@ -666,6 +686,10 @@ function parseCourierFromRow(
     gstPercentage: toRoundedPercentage(
       value.gstPercentage,
       DEFAULT_COURIER_CONFIG.gstPercentage,
+    ),
+    gstInclusiveStorefrontPrices: Boolean(
+      value.gstInclusiveStorefrontPrices ??
+        DEFAULT_COURIER_CONFIG.gstInclusiveStorefrontPrices,
     ),
     ...parseCourierWeightSettings(value),
   };

@@ -3,14 +3,13 @@ import {
   selectWelcomeOfferCode,
   type WelcomeOfferEligibility,
 } from "@/lib/offers/welcome-code";
-import { isFirstOrderForUser } from "@/lib/orders/first-order";
 import { createRouteHandlerClient } from "@supabase/auth-helpers-nextjs";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-/** Tells the storefront whether the welcome code can still be used by this visitor. */
+/** Tells the storefront whether the welcome popup code is active. */
 export async function GET() {
   try {
     const config = await resolveOfferCodesConfig();
@@ -28,13 +27,11 @@ export async function GET() {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const eligible = user ? await isFirstOrderForUser(user.id) : true;
-
     return NextResponse.json(
       {
         code: welcome.code,
         percentage: welcome.percentage,
-        eligible,
+        eligible: true,
         signedIn: Boolean(user),
       } satisfies WelcomeOfferEligibility,
       { headers: { "Cache-Control": "no-store" } },

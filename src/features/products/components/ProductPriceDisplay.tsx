@@ -18,8 +18,8 @@ type ProductPriceDisplayProps = {
   originalClassName?: string;
   layout?: "inline" | "stacked";
   /**
-   * Storefront default: show GST-inclusive prices when GST is enabled.
-   * Admin catalog columns pass false to keep exclusive DB prices.
+   * When omitted, follows admin Courier & GST → “Include GST in storefront prices”.
+   * Admin catalog / forms pass false to keep exclusive DB prices.
    */
   inclusive?: boolean;
 };
@@ -30,16 +30,20 @@ export function ProductPriceDisplay({
   saleClassName,
   originalClassName,
   layout = "stacked",
-  inclusive = true,
+  inclusive,
 }: ProductPriceDisplayProps) {
   const courierConfig = useCourierChargesConfig();
+  const showInclusive =
+    inclusive ??
+    (courierConfig.gstEnabled &&
+      Boolean(courierConfig.gstInclusiveStorefrontPrices));
   const onSale = isProductDiscountActive(product);
   const saleExclusive = getSaleProductPrice(product);
   const originalExclusive = getOriginalProductPrice(product);
-  const salePrice = inclusive
+  const salePrice = showInclusive
     ? toGstInclusiveAmount(saleExclusive, courierConfig)
     : saleExclusive;
-  const originalPrice = inclusive
+  const originalPrice = showInclusive
     ? toGstInclusiveAmount(originalExclusive, courierConfig)
     : originalExclusive;
 

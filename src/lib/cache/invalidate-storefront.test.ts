@@ -7,6 +7,10 @@ let mockProductRows: { id: string; slug: string; featured: boolean | null }[] =
 jest.mock("./redis", () => ({
   isRedisCacheEnabled: () => true,
   redisGet: jest.fn(async (key: string) => mockRedis.get(key) ?? null),
+  redisGetChecked: jest.fn(async (key: string) => ({
+    ok: true as const,
+    value: mockRedis.get(key) ?? null,
+  })),
   redisSet: jest.fn(async (key: string, value: unknown) => {
     mockRedis.set(key, value);
   }),
@@ -18,6 +22,15 @@ jest.mock("./redis", () => ({
       .filter((key) => key.startsWith(prefix))
       .forEach((key) => mockRedis.delete(key));
   }),
+}));
+
+jest.mock("./kv-storefront", () => ({
+  STOREFRONT_CACHE_KEY_SUFFIX: "|v2",
+  isKvStorefrontPrimary: () => false,
+  kvGetChecked: jest.fn(async () => ({ ok: false as const })),
+  kvSet: jest.fn(async () => undefined),
+  kvDel: jest.fn(async () => undefined),
+  kvDelByPrefix: jest.fn(async () => undefined),
 }));
 jest.mock("next/cache", () => ({
   revalidateTag: jest.fn(),

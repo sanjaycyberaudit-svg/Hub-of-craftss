@@ -18,11 +18,19 @@ export function isPaidPaymentStatus(
   );
 }
 
+/** Checkout writes `canceled`; older filters also used British `cancelled`. */
+export function isCanceledOrderStatus(
+  orderStatus: string | null | undefined,
+): boolean {
+  const normalized = normalizeOrderStatus(orderStatus);
+  return normalized === "canceled" || normalized === "cancelled";
+}
+
 export function needsPaymentAttention(order: OrderPaymentSnapshot): boolean {
   const paymentStatus = normalizeOrderStatus(order.payment_status);
   const orderStatus = normalizeOrderStatus(order.order_status);
 
-  if (orderStatus === "cancelled") return false;
+  if (isCanceledOrderStatus(orderStatus)) return false;
   if (orderStatus === "pending") return true;
 
   return (

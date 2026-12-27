@@ -1,8 +1,8 @@
 "use client";
 
+import { isProductOutOfStock } from "@/lib/products/stock";
 import { useAuth } from "@/providers/AuthProvider";
 import { useBulkOrderGuardConfig } from "@/providers/BulkOrderGuardProvider";
-import { useStockControlConfig } from "@/providers/StockControlProvider";
 import { useToast } from "@/components/ui/use-toast";
 import { Suspense, useState } from "react";
 
@@ -28,11 +28,9 @@ function AddToCartButton({
   const { user } = useAuth();
   const { toast } = useToast();
   const bulkOrder = useBulkOrderGuardConfig();
-  const stockControl = useStockControlConfig();
   const { addProductToCart } = useCartActions(user, productId, stock ?? null);
   const [bulkGuardOpen, setBulkGuardOpen] = useState(false);
-  const isOutOfStock =
-    stockControl.enabled && typeof stock === "number" && stock <= 0;
+  const isOutOfStock = isProductOutOfStock(stock);
 
   return (
     <Suspense>

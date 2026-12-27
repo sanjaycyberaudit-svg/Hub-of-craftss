@@ -4,7 +4,7 @@
     "always_use_https": "on",
     "automatic_https_rewrites": "on",
     "brotli": "on",
-    "browser_check": "on",
+    "browser_check": "off",
     "min_tls_version": "1.2",
     "security_level": "medium",
     "ssl": "strict"

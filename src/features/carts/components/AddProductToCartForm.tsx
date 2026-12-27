@@ -30,6 +30,9 @@ import {
   getActiveOptionGroups,
   getLegacySizeFromSelections,
   getSelectableGroupOptions,
+  getVisibleGroupOptions,
+  getVisibleOptionGroups,
+  isOptionInStock,
   type OptionSelections,
   type ProductSizeConfig,
 } from "@/lib/products/sizeConfig-shared";
@@ -66,15 +69,23 @@ function AddProductToCartForm({
     }
   };
 
+  const visibleGroups = useMemo(
+    () => getVisibleOptionGroups(sizeConfig),
+    [sizeConfig],
+  );
   const activeGroups = useMemo(
     () => getActiveOptionGroups(sizeConfig),
     [sizeConfig],
   );
-  const hasSizeOptions = activeGroups.length > 0;
+  const hasSizeOptions = visibleGroups.length > 0;
+  const hasPurchasableChoices =
+    hasSizeOptions &&
+    visibleGroups.every((group) => getSelectableGroupOptions(group).length > 0);
   const allSelected = areAllOptionGroupsSelected(sizeConfig, selections);
 
   const limitingStock = useMemo(() => {
     if (!hasSizeOptions) return null;
+    if (!hasPurchasableChoices) return 0;
     if (!allSelected) return null;
     let min = Number.POSITIVE_INFINITY;
     for (const group of activeGroups) {
@@ -92,15 +103,18 @@ function AddProductToCartForm({
       min = Math.min(min, Math.max(0, Number(choice.qty ?? 0)));
     }
     return Number.isFinite(min) ? min : 0;
-  }, [activeGroups, allSelected, hasSizeOptions, selections]);
+  }, [
+    activeGroups,
+    allSelected,
+    hasPurchasableChoices,
+    hasSizeOptions,
+    selections,
+  ]);
 
   const isOutOfStock =
-    stockControl.enabled &&
-    ((typeof limitingStock === "number" && limitingStock <= 0) ||
-      (typeof limitingStock !== "number" &&
-        typeof stock === "number" &&
-        stock <= 0 &&
-        !hasSizeOptions));
+    (hasSizeOptions && !hasPurchasableChoices) ||
+    (typeof limitingStock === "number" && limitingStock <= 0) ||
+    (!hasSizeOptions && typeof stock === "number" && stock <= 0);
 
   const form = useForm<AddProductCartData>({
     resolver: zodResolver(AddProductToCartSchema),
@@ -184,8 +198,8 @@ function AddProductToCartForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
         {hasSizeOptions
-          ? activeGroups.map((group) => {
-              const choices = getSelectableGroupOptions(group);
+          ? visibleGroups.map((group) => {
+              const choices = getVisibleGroupOptions(group);
               return (
                 <FormItem key={group.id}>
                   <FormLabel>{group.name}</FormLabel>
@@ -207,6 +221,7 @@ function AddProductToCartForm({
                         const value = String(option.value ?? option.size ?? "")
                           .trim()
                           .toUpperCase();
+                        const inStock = isOptionInStock(option);
                         const label = value || `${option.qty}`;
                         const priceLabel =
                           option.price != null &&
@@ -222,9 +237,11 @@ function AddProductToCartForm({
                           <option
                             key={`${group.id}-${value || "NO_LABEL"}`}
                             value={value}
+                            disabled={!inStock}
                           >
                             {label}
                             {priceLabel}
+                            {inStock ? "" : " · Out of stock"}
                           </option>
                         );
                       })}
@@ -254,13 +271,7 @@ function AddProductToCartForm({
         />
         <Button
           type="submit"
-          disabled={
-            isOutOfStock ||
-            (hasSizeOptions &&
-              activeGroups.some(
-                (group) => getSelectableGroupOptions(group).length === 0,
-              ))
-          }
+          disabled={isOutOfStock || (hasSizeOptions && !hasPurchasableChoices)}
         >
           {isOutOfStock ? "Out of stock" : "Add to Cart"}
         </Button>

@@ -9,8 +9,8 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "@/components/ui/carousel";
-import Image from "next/image";
-import { getStorefrontImageProps, keytoUrl } from "@/lib/utils";
+import { StorefrontImage } from "@/components/media/StorefrontImage";
+import { keytoUrl } from "@/lib/utils";
 
 type ProductImagesCarouselProps = React.ComponentProps<typeof Carousel> & {
   images: DocumentType<typeof CarouselImagesFragment>[];
@@ -39,13 +39,12 @@ export function ProductImagesCarousel({ images }: ProductImagesCarouselProps) {
               key={node.id}
               className="relative pl-1 md:basis-1/2 lg:basis-1/3"
             >
-              <Image
+              <StorefrontImage
                 src={imageSrc}
                 alt={node.media.alt}
                 width={100}
                 height={100}
                 className="aspect-square object-cover"
-                {...getStorefrontImageProps(imageSrc)}
               />
             </CarouselItem>
           );

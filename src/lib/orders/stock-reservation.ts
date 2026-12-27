@@ -3,6 +3,7 @@ import { mergePaymentMeta, readPaymentMeta } from "@/lib/orders/payment-meta";
 import {
   getActiveOptionGroups,
   getProductSizeConfigKey,
+  getVisibleOptionGroups,
   normalizeProductSizeConfig,
   resolveOptionSelections,
   serializeProductSizeConfig,
@@ -76,7 +77,7 @@ function applyQtyDeltaToGroups(
   selections: OptionSelections,
   quantityDelta: number,
 ): ProductSizeConfig | null {
-  const active = getActiveOptionGroups(config);
+  const active = getVisibleOptionGroups(config);
   if (active.length === 0) return config;
 
   const resolved = resolveOptionSelections({
@@ -145,8 +146,11 @@ async function lockAndDecrementOptionStock(
   }
 
   const config = normalizeProductSizeConfig(row.value);
-  if (!config.enabled || getActiveOptionGroups(config).length === 0) {
+  if (!config.enabled || getVisibleOptionGroups(config).length === 0) {
     return true;
+  }
+  if (getActiveOptionGroups(config).length === 0) {
+    return false;
   }
 
   const resolved = resolveOptionSelections({
@@ -221,7 +225,7 @@ async function incrementOptionStock(
   );
   const row = locked.at(0) as { id?: string; value?: unknown } | undefined;
   const config = normalizeProductSizeConfig(row?.value);
-  if (!config.enabled || getActiveOptionGroups(config).length === 0) {
+  if (!config.enabled || getVisibleOptionGroups(config).length === 0) {
     return;
   }
 
@@ -319,7 +323,7 @@ export async function reserveStockInTransaction(
       const sizeConfig = input.sizeConfigs.get(line.productId);
       const hasConfiguredSizes =
         Boolean(sizeConfig?.enabled) &&
-        getActiveOptionGroups(sizeConfig).length > 0;
+        getVisibleOptionGroups(sizeConfig).length > 0;
 
       if (hasConfiguredSizes) {
         const sizeReserved = await lockAndDecrementOptionStock(

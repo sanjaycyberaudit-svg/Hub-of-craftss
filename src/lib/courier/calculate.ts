@@ -4,6 +4,7 @@ export type CourierChargesConfig = {
   southStatesBase: number;
   restOfIndiaBase: number;
   qty2To4AddOn: number;
+  /** Kept for stored settings compat; quantity mode no longer uses a 5+ flat rule. */
   qty5PlusFlat: number;
   /** When true, courier is ₹0 if orderAmount >= freeShippingMin. */
   freeShippingEnabled: boolean;
@@ -11,6 +12,11 @@ export type CourierChargesConfig = {
   freeShippingMin: number;
   gstEnabled: boolean;
   gstPercentage: number;
+  /**
+   * When GST is on: if true, storefront product prices show GST-inclusive amounts.
+   * Default false = show original (excl. GST). Cart/checkout always list GST separately.
+   */
+  gstInclusiveStorefrontPrices: boolean;
   /** "quantity" (default) uses base + qty rules; "weight" uses weightSlabs. */
   calculationMode?: CourierCalculationMode;
   weightSlabs?: CourierWeightSlab[];
@@ -110,7 +116,6 @@ export type CourierChargeBreakdown = {
     | "free_shipping"
     | "qty1_base"
     | "qty2_4_add_on"
-    | "qty5_plus_flat"
     | "weight_slab"
     | "weight_over_max";
   region: "tamil_nadu" | "south_states" | "rest_of_india";
@@ -214,17 +219,6 @@ export function calculateCourierCharge(params: {
       : region === "south_states"
         ? config.southStatesBase
         : config.restOfIndiaBase;
-
-  if (quantity >= 5) {
-    return {
-      state: params.state,
-      normalizedState,
-      quantity,
-      charge: config.qty5PlusFlat,
-      ruleApplied: "qty5_plus_flat",
-      region,
-    };
-  }
 
   if (quantity >= 2) {
     return {

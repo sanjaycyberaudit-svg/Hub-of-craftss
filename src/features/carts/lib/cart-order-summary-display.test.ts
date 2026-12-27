@@ -1,6 +1,7 @@
 import {
   formatCartGstLabel,
   shouldShowCartDiscountRows,
+  shouldShowCartGstRow,
 } from "./cart-order-summary-display";
 
 describe("formatCartGstLabel", () => {
@@ -30,5 +31,19 @@ describe("shouldShowCartDiscountRows", () => {
       shouldShowCartDiscountRows({ discountAmount: 0, promoPercentage: 5 }),
     ).toBe(true);
     expect(shouldShowCartDiscountRows({ discountAmount: 0 })).toBe(false);
+  });
+});
+
+describe("shouldShowCartGstRow", () => {
+  it("shows only when GST is enabled and amount is positive", () => {
+    expect(shouldShowCartGstRow({ gstEnabled: true, gstAmount: 18 })).toBe(
+      true,
+    );
+    expect(shouldShowCartGstRow({ gstEnabled: true, gstAmount: 0 })).toBe(
+      false,
+    );
+    expect(shouldShowCartGstRow({ gstEnabled: false, gstAmount: 18 })).toBe(
+      false,
+    );
   });
 });

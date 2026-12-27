@@ -536,6 +536,13 @@ html {
   letter-spacing: 0.02em;
 }
 
+.craft-size-pill.craft-size-pill--oos {
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--muted) / 0.7);
+  border-color: hsl(var(--border));
+  text-decoration: line-through;
+}
+
 .craft-size-pills {
   display: flex;
   flex-wrap: wrap;

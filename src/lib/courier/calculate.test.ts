@@ -21,7 +21,29 @@ const baseConfig: CourierChargesConfig = {
   freeShippingMin: 999,
   gstEnabled: false,
   gstPercentage: 0,
+  gstInclusiveStorefrontPrices: false,
 };
+
+describe("calculateCourierCharge quantity mode", () => {
+  it("uses base + add-on for qty 2 and qty 5+ (no flat 5+ rule)", () => {
+    const config = { ...baseConfig, qty2To4AddOn: 40, qty5PlusFlat: 999 };
+    const qty2 = calculateCourierCharge({
+      state: "Tamil Nadu",
+      quantity: 2,
+      config,
+    });
+    expect(qty2.charge).toBe(120);
+    expect(qty2.ruleApplied).toBe("qty2_4_add_on");
+
+    const qty5 = calculateCourierCharge({
+      state: "Tamil Nadu",
+      quantity: 5,
+      config,
+    });
+    expect(qty5.charge).toBe(120);
+    expect(qty5.ruleApplied).toBe("qty2_4_add_on");
+  });
+});
 
 describe("calculateCourierCharge free shipping", () => {
   it("uses normal slab when free shipping is disabled even above threshold", () => {
@@ -84,6 +106,7 @@ describe("GST inclusive display helpers", () => {
     ...baseConfig,
     gstEnabled: true,
     gstPercentage: 18,
+    gstInclusiveStorefrontPrices: false,
   };
 
   it("returns factor 1 when GST is off", () => {

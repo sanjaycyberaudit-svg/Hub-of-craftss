@@ -6,11 +6,7 @@ import {
   calcCheckoutSubtotal,
 } from "@/lib/checkout/build-checkout-lines";
 import { resolveOrderUserId } from "@/lib/orders/resolve-order-user-id";
-import { isFirstOrderForUser } from "@/lib/orders/first-order";
-import {
-  isWelcomeOfferCode,
-  selectActiveOfferCodes,
-} from "@/lib/offers/welcome-code";
+import { selectActiveOfferCodes } from "@/lib/offers/welcome-code";
 import { resolveCheckoutPaymentEnvironment } from "@/lib/orders/checkout-environment";
 import { mergePaymentMeta } from "@/lib/orders/payment-meta";
 import {
@@ -31,8 +27,12 @@ import {
   getActiveOptionGroups,
   getProductOptionDisplayName,
   getProductSizeConfigsByProductIds,
+  getVisibleGroupOptions,
+  getVisibleOptionGroups,
+  isOptionInStock,
   resolveOptionSelections,
 } from "@/lib/products/sizeConfig";
+import { isProductOutOfStock } from "@/lib/products/stock";
 import { withRetry } from "@/lib/resilience";
 import db from "@/lib/supabase/db";
 import { address, medias, orderLines, orders } from "@/lib/supabase/schema";
@@ -240,7 +240,24 @@ export async function POST(request: Request) {
     for (const line of productsQuantity) {
       const cartItem = checkout.orderProducts[line.id];
       const sizeConfig = sizeConfigs.get(line.id);
+      const visibleGroups = getVisibleOptionGroups(sizeConfig);
       const activeGroups = getActiveOptionGroups(sizeConfig);
+      if (visibleGroups.length > 0 && activeGroups.length === 0) {
+        return NextResponse.json(
+          {
+            message: `${line.name} is currently out of stock.`,
+          },
+          { status: 400 },
+        );
+      }
+      if (visibleGroups.length === 0 && isProductOutOfStock(line.stock)) {
+        return NextResponse.json(
+          {
+            message: `${line.name} is currently out of stock.`,
+          },
+          { status: 400 },
+        );
+      }
       if (activeGroups.length === 0) continue;
 
       const selections = resolveOptionSelections({
@@ -253,6 +270,23 @@ export async function POST(request: Request) {
         const selected = String(selections[group.id] ?? "")
           .trim()
           .toUpperCase();
+        const visibleChoice = getVisibleGroupOptions(group).find((option) => {
+          const value = String(option.value ?? option.size ?? "")
+            .trim()
+            .toUpperCase();
+          return selected ? value === selected : !value;
+        });
+        if (visibleChoice && !isOptionInStock(visibleChoice)) {
+          const label = String(
+            visibleChoice.value ?? visibleChoice.size ?? "",
+          ).trim();
+          return NextResponse.json(
+            {
+              message: `${line.name}${label ? ` (${group.name}: ${label})` : ""} is out of stock.`,
+            },
+            { status: 400 },
+          );
+        }
         const choice = findChoiceInGroup(group, selected || undefined);
         if (!choice) {
           return NextResponse.json(
@@ -289,31 +323,6 @@ export async function POST(request: Request) {
         { message: "Invalid or inactive promo code." },
         { status: 400 },
       );
-    }
-
-    // The welcome code is reserved for a customer's very first order, so it has
-    // to be checked here rather than trusted from the browser.
-    if (
-      matchedOffer &&
-      isWelcomeOfferCode(offerCodesConfig, matchedOffer.code)
-    ) {
-      if (!user) {
-        return NextResponse.json(
-          {
-            message: `${matchedOffer.code} is a welcome offer. Please sign in or create an account to use it.`,
-          },
-          { status: 400 },
-        );
-      }
-
-      if (!(await isFirstOrderForUser(user.id))) {
-        return NextResponse.json(
-          {
-            message: `${matchedOffer.code} is only valid on your first order.`,
-          },
-          { status: 400 },
-        );
-      }
     }
 
     const discountPercentage = matchedOffer?.percentage ?? 0;

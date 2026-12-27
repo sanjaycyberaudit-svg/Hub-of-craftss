@@ -1,7 +1,7 @@
 "use client";
 import { DocumentType, gql } from "@/gql";
-import { formatPrice, getStorefrontImageProps, keytoUrl } from "@/lib/utils";
-import Image from "next/image";
+import { StorefrontImage } from "@/components/media/StorefrontImage";
+import { formatPrice, keytoUrl } from "@/lib/utils";
 import Link from "next/link";
 import { Card, CardContent, CardHeader } from "../../../components/ui/card";
 
@@ -39,13 +39,12 @@ function BuyAgainCard({ products }: BuyAgainCardProps) {
           return (
             <div key={node.id} className="grid grid-cols-5">
               <div className="relative col-span-2">
-                <Image
+                <StorefrontImage
                   src={imageSrc}
                   alt={node.featuredImage.alt}
                   className="w-[80px] h-[80px] object-cover"
                   width={80}
                   height={80}
-                  {...getStorefrontImageProps(imageSrc)}
                 />
               </div>
 

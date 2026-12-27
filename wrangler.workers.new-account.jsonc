@@ -7,9 +7,33 @@
   "name": "hub-of-craftss",
   "account_id": "542992b23690c0c07bb23e5fecffa6ec",
   "main": ".open-next/worker.js",
+  "workers_dev": true,
+  // Parallel direct host. Apex hubsofcraftss.com/www will be hub-shop-edge → this Worker
+  // (service binding) in a later task. Vercel (hubs-of-craftss-project.vercel.app) stays
+  // deployed as ORIGIN_MODE=vercel backup on shop-edge.
+  "routes": [{ "pattern": "cf.hubsofcraftss.com", "custom_domain": true }],
   "minify": true,
   "compatibility_date": "2025-05-05",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Keep Worker compute near Supabase (ap-south-1) for DB-heavy admin routes.
+  "placement": { "mode": "smart" },
+  // hub-supabase Hyperdrive → Supabase session pooler (5432). Origin must be HOC
+  // postgres.hbazwsedkjgkatkdljtq (not other tenants). If deep health shows ENOTFOUND
+  // for a wrong tenant, update origin in CF dashboard (API token lacks Hyperdrive Edit).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "7a90b2cca78442349834c13d40494a77"
+    }
+  ],
+
+  // Primary shared storefront cache on Workers; Redis remains parallel secondary.
+  "kv_namespaces": [
+    {
+      "binding": "STOREFRONT_CACHE",
+      "id": "93bcbe292cd940cb82b7a7d7473c0b3a"
+    }
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS",

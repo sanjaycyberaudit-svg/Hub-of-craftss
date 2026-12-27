@@ -18,6 +18,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,7 +39,9 @@ import { BoundedNumberInput } from "@/components/admin/BoundedNumberInput";
 import { AdminSaveProgressOverlay } from "@/components/admin/AdminSaveProgressOverlay";
 import BadgeSelectField from "@/features/cms/components/BadgeSelectField";
 import ImagePreviewCard from "@/features/medias/components/ImagePreviewCard";
-import UploadMediaContainer from "@/features/medias/components/UploadMediaContainer";
+import UploadMediaContainer, {
+  prefetchProductGallery,
+} from "@/features/medias/components/UploadMediaContainer";
 import {
   InsertProducts,
   SelectProducts,
@@ -167,6 +170,63 @@ function createDefaultSizeGroup(): SizeGroupForm {
       { value: "42", qty: "1", price: "" },
       { value: "44", qty: "1", price: "" },
     ],
+  };
+}
+
+type VariantSaveIssue = {
+  groupId: string;
+  optionIndex: number;
+  message: string;
+};
+
+function findVariantPriceIssue(
+  groups: SizeGroupForm[],
+): VariantSaveIssue | null {
+  for (const group of groups) {
+    const groupName = group.name.trim() || DEFAULT_PRODUCT_OPTION_NAME;
+    for (
+      let optionIndex = 0;
+      optionIndex < group.options.length;
+      optionIndex++
+    ) {
+      const option = group.options[optionIndex];
+      const qty = normalizeSizeQtyInput(option.qty);
+      const price = normalizeSizePriceInput(option.price);
+      if (qty > 0 && price == null) {
+        const label = String(option.value ?? "").trim() || "an option";
+        return {
+          groupId: group.id,
+          optionIndex,
+          message: `Enter a price for ${groupName} → ${label} (0 is allowed). Open ${groupName}, then fill that price or remove the choice.`,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function findVariantPriceIssueFromMessage(
+  groups: SizeGroupForm[],
+  message: string,
+): VariantSaveIssue | null {
+  const match = message.match(/Enter a price for (.+?) → (.+?)(?:\.| \()/i);
+  if (!match) return findVariantPriceIssue(groups);
+  const groupName = match[1].trim().toLowerCase();
+  const label = match[2].trim().toUpperCase();
+  const group = groups.find(
+    (item) => item.name.trim().toLowerCase() === groupName,
+  );
+  if (!group) return findVariantPriceIssue(groups);
+  const optionIndex = group.options.findIndex(
+    (option) =>
+      String(option.value ?? "")
+        .trim()
+        .toUpperCase() === label,
+  );
+  return {
+    groupId: group.id,
+    optionIndex: optionIndex >= 0 ? optionIndex : 0,
+    message: `Enter a price for ${group.name.trim() || DEFAULT_PRODUCT_OPTION_NAME} → ${match[2].trim()} (0 is allowed). Open ${group.name.trim() || DEFAULT_PRODUCT_OPTION_NAME}, then fill that price or remove the choice.`,
   };
 }
 
@@ -368,6 +428,9 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
   const [activeVariantGroupId, setActiveVariantGroupId] = useState<string>(
     () => sizeConfig.groups[0]?.id ?? "",
   );
+  const [variantSaveIssue, setVariantSaveIssue] =
+    useState<VariantSaveIssue | null>(null);
+  const variantSectionRef = useRef<HTMLDivElement | null>(null);
   const [knownVariantTypes, setKnownVariantTypes] = useState<string[]>([
     ...DEFAULT_VARIANT_TYPE_NAMES,
   ]);
@@ -408,6 +471,12 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
       shouldDirty: true,
     });
   }, [productImageMediaIds, setValue]);
+
+  // Warm media picker while the admin edits the form (before dialog click).
+  useEffect(() => {
+    prefetchProductGallery();
+  }, []);
+
   const isSavingSingle = singleSaveStep !== null;
   const isFormBusy =
     isPending ||
@@ -695,8 +764,29 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
     });
   };
 
+  const revealVariantSaveIssue = (issue: VariantSaveIssue) => {
+    setActiveVariantGroupId(issue.groupId);
+    setVariantSaveIssue(issue);
+  };
+
+  useEffect(() => {
+    if (!variantSaveIssue) return;
+    const timer = window.setTimeout(() => {
+      variantSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      const priceInput = document.getElementById(
+        `variant-price-${variantSaveIssue.groupId}-${variantSaveIssue.optionIndex}`,
+      );
+      priceInput?.focus();
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [variantSaveIssue]);
+
   const onSingleSubmit = async (data: InsertProducts) => {
     setSavedSummary(null);
+    setVariantSaveIssue(null);
     setSingleSaveStep("product");
 
     try {
@@ -713,18 +803,10 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
             "Add at least one variant group with stock when options/variants are enabled.",
           );
         }
-        for (const group of activeGroups) {
-          const stocked = group.options.filter(
-            (option) => Number(option.qty ?? 0) > 0,
-          );
-          const missingPrice = stocked.find((option) => option.price == null);
-          if (missingPrice) {
-            const label =
-              String(missingPrice.value ?? "").trim() || "an option";
-            throw new Error(
-              `Enter a price for ${group.name} → ${label} (0 is allowed).`,
-            );
-          }
+        const priceIssue = findVariantPriceIssue(sizeConfig.groups);
+        if (priceIssue) {
+          revealVariantSaveIssue(priceIssue);
+          throw new Error(priceIssue.message);
         }
       }
 
@@ -797,9 +879,17 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
         const sizeError = (await sizeSave.json().catch(() => null)) as {
           message?: string;
         } | null;
-        throw new Error(
-          sizeError?.message || "Could not save size configuration.",
+        const sizeMessage =
+          sizeError?.message || "Could not save size configuration.";
+        const priceIssue = findVariantPriceIssueFromMessage(
+          sizeConfig.groups,
+          sizeMessage,
         );
+        if (priceIssue) {
+          revealVariantSaveIssue(priceIssue);
+          throw new Error(priceIssue.message);
+        }
+        throw new Error(sizeMessage);
       }
 
       setSingleSaveStep("storefront");
@@ -1033,6 +1123,13 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
           : group,
       ),
     }));
+    setVariantSaveIssue((prev) =>
+      prev &&
+      sizeConfig.groups[groupIndex]?.id === prev.groupId &&
+      prev.optionIndex === optionIndex
+        ? null
+        : prev,
+    );
   };
 
   const addSizeOption = (groupIndex: number) => {
@@ -1061,6 +1158,7 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
         return { ...group, options: nextOptions };
       }),
     }));
+    setVariantSaveIssue(null);
   };
 
   const addVariantGroup = (name = "") => {
@@ -1081,6 +1179,7 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
           ? [createEmptyGroup()]
           : prev.groups.filter((_, i) => i !== groupIndex),
     }));
+    setVariantSaveIssue(null);
   };
 
   const selectVariantGroup = (value: string) => {
@@ -1575,7 +1674,18 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
           </FormItem>
 
           {sizeConfig.enabled && activeVariantGroup ? (
-            <FormItem className="space-y-4 rounded-lg border border-border/80 p-4">
+            <FormItem
+              ref={variantSectionRef}
+              className="space-y-4 rounded-lg border border-border/80 p-4"
+            >
+              {variantSaveIssue ? (
+                <Alert variant="destructive">
+                  <AlertTitle>Unable to save product</AlertTitle>
+                  <AlertDescription>
+                    {variantSaveIssue.message}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
               <div className="flex flex-wrap items-end gap-3">
                 <div className="min-w-[14rem] flex-1 space-y-1">
                   <FormLabel className="text-sm">Variant type</FormLabel>
@@ -1679,10 +1789,23 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
                           }
                         />
                         <Input
+                          id={`variant-price-${activeVariantGroup.id}-${optionIndex}`}
                           type="text"
                           inputMode="decimal"
                           value={option.price}
                           placeholder="Price"
+                          aria-invalid={
+                            variantSaveIssue?.groupId ===
+                              activeVariantGroup.id &&
+                            variantSaveIssue.optionIndex === optionIndex
+                          }
+                          className={
+                            variantSaveIssue?.groupId ===
+                              activeVariantGroup.id &&
+                            variantSaveIssue.optionIndex === optionIndex
+                              ? "border-destructive focus-visible:ring-destructive"
+                              : undefined
+                          }
                           aria-label={`Price for ${activeVariantGroup.name} option ${optionIndex + 1}`}
                           onChange={(event) =>
                             updateSizeOption(
@@ -1900,6 +2023,8 @@ function ProductFrom({ product, galleryMediaIds = [] }: ProductsFormProps) {
                       type="button"
                       variant="default"
                       className="h-10 gap-2 px-4 font-medium"
+                      onMouseEnter={prefetchProductGallery}
+                      onFocus={prefetchProductGallery}
                       onClick={() => setIsProductImagesDialogOpen(true)}
                     >
                       {productImageMediaIds.length

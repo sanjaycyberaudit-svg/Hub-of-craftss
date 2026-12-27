@@ -1,5 +1,6 @@
 import { siteConfig } from "@/config/site";
 import type { AdminOrderListView } from "@/lib/admin/getAdminOrdersList";
+import { formatPurchasedPackLineName } from "@/lib/orders/purchased-option";
 import {
   buildPackingSlipPricing,
   type PackingSlipOrder,
@@ -68,7 +69,7 @@ export function adminOrderToPackingSlip(
     customerMobile: order.customerMobile,
     shippingAddress: order.shippingAddress,
     items: lines.map((line, index) => ({
-      name: line.productName,
+      name: formatPurchasedPackLineName(line.productName, line.purchasedOption),
       quantity: line.quantity,
       imageUrl: line.imageUrl,
       unitPrice: pricing.unitPrices[index],

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, getStorefrontImageProps } from "@/lib/utils";
 
 export function HomeHeroBanner() {
   return (
@@ -18,6 +18,7 @@ export function HomeHeroBanner() {
             priority
             sizes="(max-width: 768px) 100vw, 1200px"
             className="object-cover object-[center_25%] sm:object-center"
+            {...getStorefrontImageProps("/images/hero-banner.png")}
           />
         </Link>
         <div className="mt-4 hidden justify-center md:flex">

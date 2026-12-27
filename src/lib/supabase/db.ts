@@ -5,11 +5,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "@/env.mjs";
 import * as schema from "./schema";
 import { resolveDatabaseUrl } from "./resolve-database-url";
-import { buildPostgresClientOptions } from "./postgres-client-options";
+import {
+  buildHyperdrivePostgresClientOptions,
+  buildPostgresClientOptions,
+} from "./postgres-client-options";
 
-const connectionString = resolveDatabaseUrl(env.DATABASE_URL);
+const fallbackConnectionString = resolveDatabaseUrl(env.DATABASE_URL);
 
-if (!connectionString) {
+if (!fallbackConnectionString) {
   console.log("🔴 no database URL");
 }
 
@@ -17,6 +20,10 @@ export type AppDatabase = PostgresJsDatabase<typeof schema>;
 
 type GlobalDb = typeof globalThis & {
   __hubPgDb?: AppDatabase;
+};
+
+type HyperdriveBinding = {
+  connectionString: string;
 };
 
 /**
@@ -31,8 +38,34 @@ function isCloudflareWorkerRuntime(): boolean {
   );
 }
 
+function getHyperdriveBinding(): HyperdriveBinding | null {
+  if (!isCloudflareWorkerRuntime()) return null;
+  try {
+    // Sync context is available inside a request on OpenNext Cloudflare.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { getCloudflareContext } = require("@opennextjs/cloudflare") as {
+      getCloudflareContext: (opts?: { async?: boolean }) => {
+        env?: { HYPERDRIVE?: HyperdriveBinding };
+      };
+    };
+    const ctx = getCloudflareContext();
+    const hd = ctx?.env?.HYPERDRIVE;
+    if (hd?.connectionString) return hd;
+  } catch {
+    /* not in CF request / binding missing */
+  }
+  return null;
+}
+
 function createPostgresClient(max: number) {
-  return postgres(connectionString, buildPostgresClientOptions(max));
+  const hyperdrive = getHyperdriveBinding();
+  if (hyperdrive?.connectionString) {
+    return postgres(
+      hyperdrive.connectionString,
+      buildHyperdrivePostgresClientOptions(max),
+    );
+  }
+  return postgres(fallbackConnectionString, buildPostgresClientOptions(max));
 }
 
 function createDb(max = 1): AppDatabase {
@@ -50,7 +83,9 @@ function getSingletonDb(): AppDatabase {
 const requestDb = new AsyncLocalStorage<AppDatabase>();
 
 /** RSC fallback: one client per React request when ALS is not set (Workers only). */
-const getDbForReactRequest = cache(() => createDb(1));
+const getDbForReactRequest: () => AppDatabase = isCloudflareWorkerRuntime()
+  ? cache(() => createDb(1))
+  : getSingletonDb;
 
 /** Prefer this in new code. ALS (route handlers) wins over react.cache (RSC). */
 export function getDb(): AppDatabase {

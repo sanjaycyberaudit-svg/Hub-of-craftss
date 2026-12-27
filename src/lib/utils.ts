@@ -39,9 +39,16 @@ export function r2PublicUrl(key: string) {
   return `${base}/${key.replace(/^\//, "")}`;
 }
 
-/** OpenNext on Cloudflare serves `/_next/image` with attachment headers for remote URLs. */
+/** Local logo if CDN key is missing or the remote file fails to load. */
+export const STOREFRONT_IMAGE_FALLBACK = "/images/hub-of-craftss-logo.png";
+
+/**
+ * Skip `/_next/image` for remotes (THRY) and local public assets (HOC logos
+ * are PNG — THRY uses SVG; Workers CPU 503s make the optimizer unsafe here).
+ */
 export function shouldBypassImageOptimization(src: string): boolean {
-  if (!src || src.startsWith("/")) return false;
+  if (!src) return false;
+  if (src.startsWith("/")) return true;
   if (src.startsWith("http://") || src.startsWith("https://")) return true;
   return false;
 }
@@ -57,7 +64,7 @@ import {
 
 export const keytoUrl = (key?: string) => {
   if (!key) {
-    return DEFAULT_SAREE_PLACEHOLDER;
+    return STOREFRONT_IMAGE_FALLBACK || DEFAULT_SAREE_PLACEHOLDER;
   }
 
   if (key.startsWith("http://") || key.startsWith("https://")) {

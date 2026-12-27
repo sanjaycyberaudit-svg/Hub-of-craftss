@@ -31,10 +31,17 @@ async function DashboardPageContent() {
     stats = await getDashboardStats();
   } catch (err) {
     console.error("[admin/dashboard] getDashboardStats failed:", err);
-    statsError = publicErrorMessage(
-      err,
-      "Could not load dashboard data. Please refresh the page.",
-    );
+    // Admin-only page: surface the real cause so empty zeros aren't a black box.
+    const detail =
+      err instanceof Error && err.message.trim()
+        ? err.message.trim().slice(0, 280)
+        : null;
+    statsError = detail
+      ? `Could not load dashboard data. ${detail}`
+      : publicErrorMessage(
+          err,
+          "Could not load dashboard data. Please refresh the page.",
+        );
   }
 
   return <DashboardView stats={stats} statsError={statsError} />;

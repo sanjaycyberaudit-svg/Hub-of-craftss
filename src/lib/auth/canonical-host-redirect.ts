@@ -22,6 +22,18 @@ export function isCanonicalShopHost(
   return host === canonicalHost || host === apexHost || host === wwwHost;
 }
 
+/**
+ * Parallel Cloudflare probe host (cf.<apex>) must not redirect to apex so
+ * OpenNext can be tested directly before shop-edge cutover.
+ */
+export function isParallelCloudflareProbeHost(
+  host: string,
+  canonicalHost: string,
+): boolean {
+  const apexHost = canonicalHost.replace(/^www\./, "");
+  return host === `cf.${apexHost}`;
+}
+
 export function isCustomCanonicalHost(canonicalHost: string): boolean {
   return (
     Boolean(canonicalHost) &&
@@ -57,6 +69,10 @@ export function buildCanonicalRedirectUrl(
   }
 
   if (isCanonicalShopHost(normalizedHost, canonicalHost)) {
+    return null;
+  }
+
+  if (isParallelCloudflareProbeHost(normalizedHost, canonicalHost)) {
     return null;
   }
 

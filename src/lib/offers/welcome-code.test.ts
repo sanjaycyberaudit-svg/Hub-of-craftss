@@ -19,9 +19,16 @@ const config = (
 describe("selectWelcomeOfferCode", () => {
   it("returns the dedicated popup offer, not the first common code", () => {
     const result = selectWelcomeOfferCode(
-      config(true, { code: "WELCOME10", percentage: 10, enabled: true }, [
-        { code: "FEST5", percentage: 5, enabled: true },
-      ]),
+      config(
+        true,
+        {
+          code: "WELCOME10",
+          percentage: 10,
+          enabled: true,
+          popupTheme: "classic",
+        },
+        [{ code: "FEST5", percentage: 5, enabled: true }],
+      ),
     );
 
     expect(result?.code).toBe("WELCOME10");
@@ -30,9 +37,16 @@ describe("selectWelcomeOfferCode", () => {
   it("returns nothing when the popup is switched off", () => {
     expect(
       selectWelcomeOfferCode(
-        config(true, { code: "WELCOME10", percentage: 10, enabled: false }, [
-          { code: "FEST5", percentage: 5, enabled: true },
-        ]),
+        config(
+          true,
+          {
+            code: "WELCOME10",
+            percentage: 10,
+            enabled: false,
+            popupTheme: "classic",
+          },
+          [{ code: "FEST5", percentage: 5, enabled: true }],
+        ),
       ),
     ).toBeNull();
   });
@@ -40,7 +54,16 @@ describe("selectWelcomeOfferCode", () => {
   it("is independent from the common offer toggle", () => {
     expect(
       selectWelcomeOfferCode(
-        config(false, { code: "WELCOME10", percentage: 10, enabled: true }, []),
+        config(
+          false,
+          {
+            code: "WELCOME10",
+            percentage: 10,
+            enabled: true,
+            popupTheme: "classic",
+          },
+          [],
+        ),
       )?.code,
     ).toBe("WELCOME10");
   });
@@ -50,19 +73,39 @@ describe("selectWelcomeGift", () => {
   it("returns gifts only when enabled with messages", () => {
     expect(
       selectWelcomeGift(
-        config(true, { code: "WELCOME", percentage: 5, enabled: true }, [], {
-          enabled: true,
-          messages: ["Gift A"],
-        }),
+        config(
+          true,
+          {
+            code: "WELCOME",
+            percentage: 5,
+            enabled: true,
+            popupTheme: "classic",
+          },
+          [],
+          {
+            enabled: true,
+            messages: ["Gift A"],
+          },
+        ),
       )?.messages,
     ).toEqual(["Gift A"]);
 
     expect(
       selectWelcomeGift(
-        config(true, { code: "WELCOME", percentage: 5, enabled: true }, [], {
-          enabled: false,
-          messages: ["Gift A"],
-        }),
+        config(
+          true,
+          {
+            code: "WELCOME",
+            percentage: 5,
+            enabled: true,
+            popupTheme: "classic",
+          },
+          [],
+          {
+            enabled: false,
+            messages: ["Gift A"],
+          },
+        ),
       ),
     ).toBeNull();
   });
@@ -71,7 +114,12 @@ describe("selectWelcomeGift", () => {
 describe("isWelcomeOfferCode", () => {
   const active = config(
     true,
-    { code: "WELCOME10", percentage: 10, enabled: true },
+    {
+      code: "WELCOME10",
+      percentage: 10,
+      enabled: true,
+      popupTheme: "classic",
+    },
     [{ code: "FEST5", percentage: 5, enabled: true }],
   );
 
@@ -89,9 +137,16 @@ describe("isWelcomeOfferCode", () => {
 describe("selectActiveOfferCodes", () => {
   it("keeps the popup active when common offers are disabled", () => {
     const active = selectActiveOfferCodes(
-      config(false, { code: "WELCOME10", percentage: 10, enabled: true }, [
-        { code: "FEST5", percentage: 5, enabled: true },
-      ]),
+      config(
+        false,
+        {
+          code: "WELCOME10",
+          percentage: 10,
+          enabled: true,
+          popupTheme: "classic",
+        },
+        [{ code: "FEST5", percentage: 5, enabled: true }],
+      ),
     );
 
     expect(active.map((item) => item.code)).toEqual(["WELCOME10"]);
@@ -99,9 +154,16 @@ describe("selectActiveOfferCodes", () => {
 
   it("keeps common offers active when the popup is disabled", () => {
     const active = selectActiveOfferCodes(
-      config(true, { code: "WELCOME10", percentage: 10, enabled: false }, [
-        { code: "FEST5", percentage: 5, enabled: true },
-      ]),
+      config(
+        true,
+        {
+          code: "WELCOME10",
+          percentage: 10,
+          enabled: false,
+          popupTheme: "classic",
+        },
+        [{ code: "FEST5", percentage: 5, enabled: true }],
+      ),
     );
 
     expect(active.map((item) => item.code)).toEqual(["FEST5"]);

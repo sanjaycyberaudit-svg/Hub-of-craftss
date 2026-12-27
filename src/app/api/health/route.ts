@@ -5,7 +5,7 @@ import { isRedisCacheEnabled, redisGet } from "@/lib/cache/redis";
 
 export const dynamic = "force-dynamic";
 
-const CHECK_TIMEOUT_MS = 3000;
+const CHECK_TIMEOUT_MS = 12_000;
 
 function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
   return Promise.race([
@@ -52,10 +52,12 @@ export async function GET(request: NextRequest) {
 
   const checkedAt = new Date().toISOString();
 
+  let databaseError: string | undefined;
   const [database, redis] = await Promise.all([
     withTimeout(db.execute(sql`select 1`), "database").then(
       () => "ok" as const,
       (error) => {
+        databaseError = error instanceof Error ? error.message : String(error);
         console.error("[health] database check failed:", error);
         return "error" as const;
       },
@@ -77,6 +79,7 @@ export async function GET(request: NextRequest) {
       timestamp: checkedAt,
       service: "hub-of-craftss",
       checks: { database, redis },
+      ...(databaseError ? { databaseError } : {}),
     },
     {
       status: healthy ? 200 : 503,

@@ -7,6 +7,13 @@
   "minify": true,
   "compatibility_date": "2025-05-05",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Keep KV in sync with wrangler.workers.new-account.jsonc for validate:wrangler.
+  "kv_namespaces": [
+    {
+      "binding": "STOREFRONT_CACHE",
+      "id": "93bcbe292cd940cb82b7a7d7473c0b3a"
+    }
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS",
