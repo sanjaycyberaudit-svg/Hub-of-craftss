@@ -163,6 +163,7 @@ function ProductImageShowcase({
             className="object-contain object-center"
             style={viewTransitionStyle(transitionName)}
             priority
+            fetchPriority="high"
           />
 
           {hasMultiple ? (
