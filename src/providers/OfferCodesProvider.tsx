@@ -14,6 +14,9 @@ const defaultConfig: OfferCodesConfig = {
     enabled: false,
     messages: [],
   },
+  welcomeBannerOffer: {
+    enabled: false,
+  },
   codes: [],
 };
 

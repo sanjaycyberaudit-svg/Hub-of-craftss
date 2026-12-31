@@ -178,9 +178,15 @@ const welcomeGiftSchema = z
     }
   });
 
+const welcomeBannerOfferSchema = z.object({
+  enabled: z.boolean(),
+});
+
 const offerCodesPayloadSchema = z.object({
   welcomeOffer: welcomeOfferSchema,
   welcomeGift: welcomeGiftSchema,
+  // Optional so older settings clients that omit this field keep the saved value.
+  welcomeBannerOffer: welcomeBannerOfferSchema.optional(),
   codes: z.array(offerCodeItemSchema).max(200),
 });
 
@@ -504,6 +510,7 @@ export async function POST(request: NextRequest) {
       const parsed = offerCodesPayloadSchema.safeParse({
         welcomeOffer: incomingValue.welcomeOffer,
         welcomeGift: incomingValue.welcomeGift,
+        welcomeBannerOffer: incomingValue.welcomeBannerOffer,
         codes: rawCodes,
       });
       if (!parsed.success) {
@@ -537,6 +544,9 @@ export async function POST(request: NextRequest) {
       }
       normalizedValue.welcomeOffer = parsed.data.welcomeOffer;
       normalizedValue.welcomeGift = parsed.data.welcomeGift;
+      if (parsed.data.welcomeBannerOffer) {
+        normalizedValue.welcomeBannerOffer = parsed.data.welcomeBannerOffer;
+      }
       normalizedValue.codes = Array.from(dedup.values());
     }
 

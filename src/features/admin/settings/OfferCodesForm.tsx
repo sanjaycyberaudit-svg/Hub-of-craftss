@@ -15,6 +15,7 @@ import {
   mergeWelcomeGiftPresets,
   parseWelcomeExtraMessages,
 } from "@/lib/offers/welcome-gift-presets";
+import { WELCOME_BANNER_TIERS } from "@/lib/offers/welcome-banner-offer";
 
 type ApiSettingRecord = {
   key: string;
@@ -37,10 +38,15 @@ type WelcomeGiftForm = {
   messages: string[];
 };
 
+type WelcomeBannerForm = {
+  enabled: boolean;
+};
+
 type FormState = {
   commonEnabled: boolean;
   welcomeOffer: OfferFormItem;
   welcomeGift: WelcomeGiftForm;
+  welcomeBannerOffer: WelcomeBannerForm;
   codes: OfferFormItem[];
 };
 
@@ -54,6 +60,9 @@ const DEFAULT_FORM: FormState = {
   welcomeGift: {
     enabled: false,
     messages: [],
+  },
+  welcomeBannerOffer: {
+    enabled: false,
   },
   codes: [{ code: "", percentage: 10, enabled: true }],
 };
@@ -147,6 +156,14 @@ export function OfferCodesForm() {
           messages: giftMessages,
         };
 
+        const rawBanner = (value.welcomeBannerOffer ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const welcomeBannerOffer: WelcomeBannerForm = {
+          enabled: Boolean(rawBanner.enabled),
+        };
+
         const commonCodes = parsed.filter(
           (item, index) =>
             index !== legacyWelcomeIndex && item.code !== welcomeOffer.code,
@@ -156,6 +173,7 @@ export function OfferCodesForm() {
           commonEnabled: payload.offerCodes?.isEnabled ?? true,
           welcomeOffer,
           welcomeGift,
+          welcomeBannerOffer,
           codes: commonCodes.length > 0 ? commonCodes : DEFAULT_FORM.codes,
         });
       } catch (error) {
@@ -271,6 +289,9 @@ export function OfferCodesForm() {
               enabled: form.welcomeGift.enabled,
               messages: giftMessages,
             },
+            welcomeBannerOffer: {
+              enabled: form.welcomeBannerOffer.enabled,
+            },
             codes: Array.from(dedup.values()),
           },
         }),
@@ -284,7 +305,7 @@ export function OfferCodesForm() {
       toast({
         title: "Offer settings saved",
         description:
-          "Welcome offer, free gifts, and common codes have been updated.",
+          "Welcome offer, welcome banner, free gifts, and common codes have been updated.",
       });
     } catch (error) {
       toast({
@@ -390,6 +411,53 @@ export function OfferCodesForm() {
               />
             </div>
           </div>
+        </section>
+
+        <section className="space-y-3 rounded-lg border border-primary/20 bg-primary/[0.03] p-4">
+          <div>
+            <h3 className="font-semibold">Welcome banner offer</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Automatic spend-tier discount shown as a welcome banner. No code
+              needed. While this is on, it is the only welcome popup shown; the
+              larger of its tier or a customer-entered promo code applies, never
+              both. Free shipping stays based on the cart value before this
+              discount.
+            </p>
+          </div>
+
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              disabled={disabled}
+              checked={form.welcomeBannerOffer.enabled}
+              onChange={(event) =>
+                setForm((prev) => ({
+                  ...prev,
+                  welcomeBannerOffer: {
+                    enabled: event.target.checked,
+                  },
+                }))
+              }
+            />
+            Enable welcome banner offer
+          </label>
+
+          <div className="flex flex-wrap gap-2">
+            {WELCOME_BANNER_TIERS.map((tier) => (
+              <span
+                key={tier.threshold}
+                className="rounded-full border border-brand-rose/20 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-foreground/80"
+              >
+                ₹{tier.threshold.toLocaleString("en-IN")}+ · {tier.percentage}%
+                OFF
+              </span>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Fixed tiers — the highest qualifying tier applies once. Turning this
+            off restores the welcome offer and free gift popups exactly as saved
+            above.
+          </p>
         </section>
 
         <section className="space-y-3 rounded-lg border border-primary/20 bg-primary/[0.03] p-4">

@@ -44,9 +44,11 @@ import { markAuthCartCleared } from "../cart-cleared-marker";
 import { clearPersistedCartStorage } from "../clear-persisted-cart";
 import {
   clearClaimedOfferCode,
+  getWelcomeBannerOffer,
   getWelcomeOfferCode,
   loadClaimedOfferCode,
 } from "@/features/offers/lib/welcomeOffer";
+import { resolveOfferDiscount } from "@/lib/offers/welcome-banner-offer";
 import { useWelcomeOfferEligibility } from "@/features/offers/hooks/useWelcomeOfferEligibility";
 import EmptyCart from "@/features/carts/components/EmptyCart";
 import { RemoveCartsMutation, updateCartsMutation } from "../query";
@@ -225,24 +227,36 @@ function UserCartSection({
     if (welcome) map.set(welcome.code, welcome.percentage);
     return map;
   }, [offerCodesConfig]);
+  const welcomeBannerEnabled = Boolean(getWelcomeBannerOffer(offerCodesConfig));
   const promoPercentage = appliedPromoCode
     ? activeOfferCodes.get(appliedPromoCode) ?? 0
     : 0;
-  const discountAmount = Math.round(subtotal * promoPercentage * 100) / 10000;
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const offerDiscount = resolveOfferDiscount({
+    subtotal,
+    promoPercentage,
+    welcomeBannerEnabled,
+  });
+  const {
+    discountSource,
+    discountPercentage,
+    discountAmount,
+    discountedSubtotal,
+    courierOrderAmount,
+    nextBannerTier,
+  } = offerDiscount;
   const courierBreakdown = useMemo(() => {
     if (!courierConfig.enabled || !deliveryState) return null;
     return calculateCourierCharge({
       state: deliveryState,
       quantity: productCount,
       weightKg: totalWeightKg,
-      orderAmount: discountedSubtotal,
+      orderAmount: courierOrderAmount,
       config: courierConfig,
     });
   }, [
     courierConfig,
     deliveryState,
-    discountedSubtotal,
+    courierOrderAmount,
     productCount,
     totalWeightKg,
   ]);
@@ -350,7 +364,9 @@ function UserCartSection({
     setAppliedPromoCode(normalized);
     toast({
       title: "Offer applied",
-      description: `${normalized} gives ${percentage}% off before courier.`,
+      description: welcomeBannerEnabled
+        ? `${normalized} gives ${percentage}% off. The bigger of this code and the Welcome Banner Offer is used.`
+        : `${normalized} gives ${percentage}% off before courier.`,
     });
   };
 
@@ -363,6 +379,9 @@ function UserCartSection({
   // Welcome offer claimed before signing up applies itself on the first checkout.
   useEffect(() => {
     if (autoAppliedRef.current || welcomeEligible === null) return;
+    // While the automatic welcome banner is on, do not auto-apply an old
+    // claimed code; the shopper can still enter a promo code manually.
+    if (welcomeBannerEnabled) return;
     if (appliedPromoCode || activeOfferCodes.size === 0) return;
 
     const claimed = loadClaimedOfferCode();
@@ -378,7 +397,12 @@ function UserCartSection({
 
     setAppliedPromoCode(claimed);
     setPromoInput(claimed);
-  }, [activeOfferCodes, appliedPromoCode, welcomeEligible]);
+  }, [
+    activeOfferCodes,
+    appliedPromoCode,
+    welcomeBannerEnabled,
+    welcomeEligible,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -624,6 +648,11 @@ function UserCartSection({
     appliedPromoCode,
     promoPercentage,
     onRemovePromo,
+    discountPercentage,
+    discountSource,
+    welcomeBannerEnabled,
+    bannerSubtotal: subtotal,
+    nextBannerTier,
     subtotal: displaySubtotal,
     discountAmount: displayDiscountAmount,
     discountedSubtotal: money.displayMerchandise,
@@ -659,7 +688,7 @@ function UserCartSection({
           )}
         >
           <FreeShippingProgress
-            discountedSubtotal={discountedSubtotal}
+            discountedSubtotal={courierOrderAmount}
             config={courierConfig}
           />
 

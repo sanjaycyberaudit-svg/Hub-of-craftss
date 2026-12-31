@@ -36,7 +36,11 @@ import useCartStore, {
 import { useBulkOrderGuardConfig } from "@/providers/BulkOrderGuardProvider";
 import { useCourierChargesConfig } from "@/providers/CourierChargesProvider";
 import { useOfferCodesConfig } from "@/providers/OfferCodesProvider";
-import { getWelcomeOfferCode } from "@/features/offers/lib/welcomeOffer";
+import {
+  getWelcomeBannerOffer,
+  getWelcomeOfferCode,
+} from "@/features/offers/lib/welcomeOffer";
+import { resolveOfferDiscount } from "@/lib/offers/welcome-banner-offer";
 import { useStockControlConfig } from "@/providers/StockControlProvider";
 import {
   buildCartPincodeDefaults,
@@ -148,24 +152,36 @@ function GuestCartSection({
     return map;
   }, [offerCodesConfig]);
   const welcomeCode = getWelcomeOfferCode(offerCodesConfig)?.code ?? null;
+  const welcomeBannerEnabled = Boolean(getWelcomeBannerOffer(offerCodesConfig));
   const promoPercentage = appliedPromoCode
     ? activeOfferCodes.get(appliedPromoCode) ?? 0
     : 0;
-  const discountAmount = Math.round(subtotal * promoPercentage * 100) / 10000;
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const offerDiscount = resolveOfferDiscount({
+    subtotal,
+    promoPercentage,
+    welcomeBannerEnabled,
+  });
+  const {
+    discountSource,
+    discountPercentage,
+    discountAmount,
+    discountedSubtotal,
+    courierOrderAmount,
+    nextBannerTier,
+  } = offerDiscount;
   const courierBreakdown = useMemo(() => {
     if (!courierConfig.enabled || !deliveryState) return null;
     return calculateCourierCharge({
       state: deliveryState,
       quantity: productCount,
       weightKg: totalWeightKg,
-      orderAmount: discountedSubtotal,
+      orderAmount: courierOrderAmount,
       config: courierConfig,
     });
   }, [
     courierConfig,
     deliveryState,
-    discountedSubtotal,
+    courierOrderAmount,
     productCount,
     totalWeightKg,
   ]);
@@ -273,7 +289,9 @@ function GuestCartSection({
     setAppliedPromoCode(normalized);
     toast({
       title: "Offer applied",
-      description: `${normalized} gives ${percentage}% off before courier.`,
+      description: welcomeBannerEnabled
+        ? `${normalized} gives ${percentage}% off. The bigger of this code and the Welcome Banner Offer is used.`
+        : `${normalized} gives ${percentage}% off before courier.`,
     });
   };
 
@@ -413,6 +431,11 @@ function GuestCartSection({
     appliedPromoCode,
     promoPercentage,
     onRemovePromo,
+    discountPercentage,
+    discountSource,
+    welcomeBannerEnabled,
+    bannerSubtotal: subtotal,
+    nextBannerTier,
     subtotal: displaySubtotal,
     discountAmount: displayDiscountAmount,
     discountedSubtotal: money.displayMerchandise,
@@ -447,7 +470,7 @@ function GuestCartSection({
           )}
         >
           <FreeShippingProgress
-            discountedSubtotal={discountedSubtotal}
+            discountedSubtotal={courierOrderAmount}
             config={courierConfig}
           />
 
