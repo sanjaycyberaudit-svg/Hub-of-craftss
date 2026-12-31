@@ -4,6 +4,7 @@ export {
   selectWelcomeGift as getWelcomeGift,
   selectWelcomeOfferCode as getWelcomeOfferCode,
 } from "@/lib/offers/welcome-code";
+export { selectWelcomeBannerOffer as getWelcomeBannerOffer } from "@/lib/offers/welcome-banner-offer";
 
 /** Session-only: hide for this browser tab session; show again next visit. */
 const DISMISSED_KEY = "hoc:welcome-offer-dismissed";
@@ -11,6 +12,7 @@ const DISMISSED_KEY = "hoc:welcome-offer-dismissed";
 const LEGACY_DISMISSED_KEY = "hoc:welcome-offer-dismissed";
 const CLAIMED_KEY = "hoc:welcome-offer-claimed";
 const GIFT_DISMISSED_KEY = "hoc:welcome-gift-dismissed";
+const BANNER_DISMISSED_KEY = "hoc:welcome-banner-offer-dismissed";
 export const WELCOME_OFFER_CLOSED_EVENT = "hoc:welcome-offer-closed";
 
 function readLocal(key: string): string | null {
@@ -88,4 +90,13 @@ export function markWelcomeGiftDismissed() {
 export function notifyWelcomeOfferClosed() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(WELCOME_OFFER_CLOSED_EVENT));
+}
+
+/** Session-only: the automatic banner interrupts at most once per browser session. */
+export function isWelcomeBannerOfferDismissed(): boolean {
+  return readSession(BANNER_DISMISSED_KEY) === "1";
+}
+
+export function markWelcomeBannerOfferDismissed() {
+  writeSession(BANNER_DISMISSED_KEY, "1");
 }

@@ -9,6 +9,10 @@ import {
   shouldShowCartDiscountRows,
   shouldShowCartGstRow,
 } from "@/features/carts/lib/cart-order-summary-display";
+import type {
+  OfferDiscountSource,
+  WelcomeBannerTier,
+} from "@/lib/offers/welcome-banner-offer";
 
 export type CartOrderSummaryFieldsProps = {
   productCount: number;
@@ -24,8 +28,16 @@ export type CartOrderSummaryFieldsProps = {
   onPromoInputChange: (value: string) => void;
   onApplyPromo: () => void;
   appliedPromoCode: string | null;
+  /** Percentage of the entered promo code (shown on the applied-code chip). */
   promoPercentage: number;
   onRemovePromo: () => void;
+  /** Discount actually used after comparing promo code and welcome banner. */
+  discountPercentage: number;
+  discountSource: OfferDiscountSource | null;
+  welcomeBannerEnabled: boolean;
+  /** Pre-discount merchandise subtotal used for banner tier progress. */
+  bannerSubtotal: number;
+  nextBannerTier: WelcomeBannerTier | null;
   subtotal: number;
   discountAmount: number;
   discountedSubtotal: number;
@@ -52,6 +64,11 @@ export function CartOrderSummaryFields({
   appliedPromoCode,
   promoPercentage,
   onRemovePromo,
+  discountPercentage,
+  discountSource,
+  welcomeBannerEnabled,
+  bannerSubtotal,
+  nextBannerTier,
   subtotal,
   discountAmount,
   discountedSubtotal,
@@ -63,10 +80,22 @@ export function CartOrderSummaryFields({
 }: CartOrderSummaryFieldsProps) {
   const showDiscountRows = shouldShowCartDiscountRows({
     discountAmount,
-    promoPercentage,
+    promoPercentage: discountPercentage,
   });
   const showGstRow = shouldShowCartGstRow({ gstEnabled, gstAmount });
   const subtotalLabel = showGstRow ? "Subtotal (excl. GST)" : "Subtotal";
+  const promoReplacedByBanner =
+    welcomeBannerEnabled &&
+    discountSource === "welcome_banner" &&
+    Boolean(appliedPromoCode);
+  const bannerRemaining =
+    nextBannerTier !== null
+      ? Math.max(
+          0,
+          Math.round((nextBannerTier.threshold - bannerSubtotal) * 100) / 100,
+        )
+      : 0;
+  const showBannerHint = welcomeBannerEnabled && nextBannerTier !== null;
 
   return (
     <>
@@ -160,6 +189,21 @@ export function CartOrderSummaryFields({
         </>
       ) : null}
 
+      {promoReplacedByBanner ? (
+        <p className="mb-3 rounded border border-brand-rose/20 bg-brand-rose/5 px-2.5 py-2 text-xs leading-snug text-foreground/80">
+          Welcome Banner Offer gives a bigger discount ({discountPercentage}% ),
+          so that is applied instead of {appliedPromoCode}. They do not stack.
+        </p>
+      ) : null}
+
+      {pricingReady && showBannerHint ? (
+        <p className="mb-3 rounded border border-brand-rose/20 bg-brand-rose/5 px-2.5 py-2 text-xs leading-snug text-foreground/80">
+          {bannerRemaining > 0
+            ? `Add ${formatPrice(bannerRemaining)} more to unlock ${nextBannerTier?.percentage}% OFF with the Welcome Banner Offer.`
+            : `Welcome Banner Offer: ${nextBannerTier?.percentage}% OFF unlocked.`}
+        </p>
+      ) : null}
+
       {pricingReady ? (
         <div className="space-y-2 text-sm">
           <div className="flex items-center justify-between">
@@ -168,12 +212,15 @@ export function CartOrderSummaryFields({
           </div>
           {showDiscountRows ? (
             <>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span>
                   Discount
-                  {promoPercentage > 0 ? ` (${promoPercentage}%)` : ""}
+                  {discountPercentage > 0 ? ` (${discountPercentage}%)` : ""}
+                  {discountSource === "welcome_banner"
+                    ? " · Welcome Banner Offer"
+                    : ""}
                 </span>
-                <span>{`- ${formatPrice(discountAmount)}`}</span>
+                <span className="shrink-0">{`- ${formatPrice(discountAmount)}`}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Subtotal after discount</span>

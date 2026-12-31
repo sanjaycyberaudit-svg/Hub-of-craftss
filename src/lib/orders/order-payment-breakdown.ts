@@ -30,6 +30,8 @@ const ORDER_PRICING_META_KEYS = [
   "subtotalAmount",
   "discountAmount",
   "discountPercentage",
+  "discountSource",
+  "welcomeBannerTier",
   "promoPercentage",
   "discountedSubtotal",
   "courierCharge",
@@ -109,6 +111,7 @@ export function buildOrderPaymentBreakdown(params: {
     typeof meta.promoCode === "string" && meta.promoCode.trim()
       ? meta.promoCode.trim()
       : null;
+  const welcomeBannerDiscount = meta.discountSource === "welcome_banner";
 
   /** Cart-style inclusive display when hiding the GST line. */
   const customerInclusive = !includeGst && gstEnabled && gstPercentage > 0;
@@ -142,9 +145,12 @@ export function buildOrderPaymentBreakdown(params: {
   if (showDiscount) {
     const pctLabel = discountPercentage > 0 ? ` (${discountPercentage}%)` : "";
     const promoLabel = promoCode ? ` · ${promoCode}` : "";
+    const discountLabel = welcomeBannerDiscount
+      ? " · Welcome Banner Offer"
+      : promoLabel;
     lines.push({
       key: "discount",
-      label: `Discount${pctLabel}${promoLabel}`,
+      label: `Discount${pctLabel}${discountLabel}`,
       valueKind: "money",
       amount: displayMoney(Math.abs(discountAmount)),
     });

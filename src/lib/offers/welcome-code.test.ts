@@ -14,7 +14,13 @@ const config = (
     enabled: false,
     messages: [],
   },
-): OfferCodesConfig => ({ enabled, welcomeOffer, welcomeGift, codes });
+): OfferCodesConfig => ({
+  enabled,
+  welcomeOffer,
+  welcomeGift,
+  welcomeBannerOffer: { enabled: false },
+  codes,
+});
 
 describe("selectWelcomeOfferCode", () => {
   it("returns the dedicated popup offer, not the first common code", () => {

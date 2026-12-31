@@ -65,6 +65,33 @@ describe("buildOrderPaymentBreakdown", () => {
     );
   });
 
+  it("labels an automatic welcome banner discount without a promo code", () => {
+    const result = buildOrderPaymentBreakdown({
+      orderAmount: 1900,
+      paymentMeta: {
+        subtotalAmount: 1999,
+        discountAmount: 199.9,
+        discountPercentage: 10,
+        discountSource: "welcome_banner",
+        welcomeBannerTier: 1999,
+        promoCode: null,
+        discountedSubtotal: 1799.1,
+        courierCharge: 0,
+        courierRule: "free_shipping",
+        gstAmount: 100.9,
+        gstEnabled: true,
+        gstPercentage: 5,
+      },
+    });
+
+    const discount = result.lines.find((l) => l.key === "discount");
+    expect(discount?.label).toBe("Discount (10%) · Welcome Banner Offer");
+    expect(discount?.label).not.toMatch(/promo/i);
+    expect(result.lines.find((l) => l.key === "courier")?.valueKind).toBe(
+      "free",
+    );
+  });
+
   it("falls back to line subtotal when meta lacks pricing keys", () => {
     const result = buildOrderPaymentBreakdown({
       orderAmount: 2391,

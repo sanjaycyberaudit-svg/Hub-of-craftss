@@ -177,6 +177,10 @@ export type WelcomeGiftConfig = {
   enabled: boolean;
   messages: string[];
 };
+/** Automatic spend-tier welcome banner (independent of codes and free gifts). */
+export type WelcomeBannerConfig = {
+  enabled: boolean;
+};
 export type OfferCodesConfig = {
   /** Enables ordinary promo codes listed in `codes`. */
   enabled: boolean;
@@ -184,6 +188,11 @@ export type OfferCodesConfig = {
   welcomeOffer: WelcomeOfferConfig;
   /** Dedicated free-gift popup, independent of the % welcome offer. */
   welcomeGift: WelcomeGiftConfig;
+  /**
+   * Automatic spend-tier welcome banner. While enabled it is the only welcome
+   * popup shown and its tiers are applied automatically at cart/checkout.
+   */
+  welcomeBannerOffer: WelcomeBannerConfig;
   codes: OfferCodeItem[];
 };
 
@@ -244,6 +253,9 @@ const DEFAULT_OFFER_CODES_CONFIG: OfferCodesConfig = {
   welcomeGift: {
     enabled: false,
     messages: [],
+  },
+  welcomeBannerOffer: {
+    enabled: false,
   },
   codes: [],
 };
@@ -453,6 +465,15 @@ function parseOfferCodesValue(
     messages: giftMessages,
   };
 
+  const welcomeBannerRaw = (value.welcomeBannerOffer ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const welcomeBannerOffer: WelcomeBannerConfig = {
+    // Missing setting means OFF, so existing shops stay unchanged until opted in.
+    enabled: Boolean(welcomeBannerRaw.enabled),
+  };
+
   const dedup = new Map<string, OfferCodeItem>();
   parsedCodes.forEach((item, index) => {
     if (index === legacyWelcomeIndex || item.code === welcomeOffer.code) return;
@@ -463,6 +484,7 @@ function parseOfferCodesValue(
     enabled: commonEnabled,
     welcomeOffer,
     welcomeGift,
+    welcomeBannerOffer,
     codes: Array.from(dedup.values()),
   };
 }

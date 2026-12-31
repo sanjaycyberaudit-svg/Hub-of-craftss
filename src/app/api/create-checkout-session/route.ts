@@ -7,6 +7,7 @@ import {
 } from "@/lib/checkout/build-checkout-lines";
 import { resolveOrderUserId } from "@/lib/orders/resolve-order-user-id";
 import { selectActiveOfferCodes } from "@/lib/offers/welcome-code";
+import { resolveOfferDiscount } from "@/lib/offers/welcome-banner-offer";
 import { resolveCheckoutPaymentEnvironment } from "@/lib/orders/checkout-environment";
 import { mergePaymentMeta } from "@/lib/orders/payment-meta";
 import {
@@ -325,10 +326,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const discountPercentage = matchedOffer?.percentage ?? 0;
-    const discountAmount =
-      Math.round(subtotalAmount * discountPercentage * 100) / 10000;
-    const discountedSubtotal = Math.max(0, subtotalAmount - discountAmount);
+    // Server-authoritative discount: the automatic welcome-banner tier and a
+    // promo code never stack; the larger one wins (equal keeps the promo code).
+    const offerDiscount = resolveOfferDiscount({
+      subtotal: subtotalAmount,
+      promoPercentage: matchedOffer?.percentage ?? 0,
+      welcomeBannerEnabled: Boolean(
+        offerCodesConfig.welcomeBannerOffer?.enabled,
+      ),
+    });
+    const {
+      discountSource,
+      discountPercentage,
+      discountAmount,
+      discountedSubtotal,
+      courierOrderAmount,
+      bannerTier: welcomeBannerTier,
+    } = offerDiscount;
+    const winningPromoCode =
+      discountSource === "promo" ? matchedOffer?.code ?? null : null;
     const totalQuantity = productsQuantity.reduce(
       (sum, item) => sum + item.quantity,
       0,
@@ -338,7 +354,9 @@ export async function POST(request: Request) {
       state: checkout.shipping.state,
       quantity: totalQuantity,
       weightKg: totalWeightKg,
-      orderAmount: discountedSubtotal,
+      // A winning banner discount keeps the pre-discount cart value for
+      // free-shipping eligibility; promo-code behaviour is unchanged.
+      orderAmount: courierOrderAmount,
       config: courierConfig,
     });
     const courierCharge = courierConfig.enabled ? courierBreakdown.charge : 0;
@@ -386,7 +404,11 @@ export async function POST(request: Request) {
       subtotalAmount,
       discountAmount,
       discountPercentage,
-      promoCode: matchedOffer?.code ?? null,
+      discountSource,
+      promoCode: winningPromoCode,
+      ...(discountSource === "welcome_banner"
+        ? { welcomeBannerTier: welcomeBannerTier?.threshold ?? null }
+        : {}),
       discountedSubtotal,
       courierCharge,
       gstAmount,
