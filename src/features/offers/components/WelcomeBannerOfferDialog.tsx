@@ -21,8 +21,8 @@ import {
 /** Let the page paint before the welcome banner interrupts the visitor. */
 const OPEN_DELAY_MS = 1400;
 
-const BANNER_DESKTOP_SRC = "/offers/welcome-banner-offer.png";
-const BANNER_MOBILE_SRC = "/offers/welcome-banner-offer-mobile.png";
+const BANNER_DESKTOP_SRC = "/offers/welcome-banner-offer.webp";
+const BANNER_MOBILE_SRC = "/offers/welcome-banner-offer-mobile.webp";
 const BANNER_ALT = `New Year & Pongal Offer. ${WELCOME_BANNER_TIERS.map(
   (tier) =>
     `₹${tier.threshold.toLocaleString("en-IN")} and above ${tier.percentage}% OFF`,
